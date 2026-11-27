@@ -9,8 +9,13 @@ import { useNow } from "../hooks/useNow";
 import { addDays, browserTimeZone, dateKeyIn, dayLabel, locationTimeZone, startOfWeek, weekLabel, weekRange, type DateKey } from "../utils/time";
 import { PeriodNav } from "./PeriodNav";
 import { ShiftListItem } from "./ShiftListItem";
+import { ShiftResponseActions } from "./ShiftResponseActions";
+import { shiftState } from "../utils/state";
 
-/** A staff member's own published shifts, a week at a time. */
+/**
+ * A staff member's shifts that haven't ended yet, a week at a time from this
+ * week on. Finished shifts are on the History tab.
+ */
 export function MyShifts({
   orgId,
   locations,
@@ -27,10 +32,12 @@ export function MyShifts({
   const now = useNow();
   const today = dateKeyIn(now, tz);
   const [monday, setMonday] = React.useState<DateKey>(() => startOfWeek(today));
-  const { data: shifts = [], isLoading, error } = useShifts(orgId, weekRange(monday, tz), locationId);
+  const { data: weekShifts = [], isLoading, error } = useShifts(orgId, weekRange(monday, tz), locationId);
 
   const tzOf = (id: string) => locationTimeZone(locations.find((l) => l.id === id));
   const nameOf = (id: string) => locations.find((l) => l.id === id)?.name;
+  const thisWeek = startOfWeek(today);
+  const shifts = weekShifts.filter((s) => new Date(s.endsAt) > now);
   const days = Array.from({ length: 7 }, (_, i) => addDays(monday, i));
 
   return (
@@ -39,8 +46,9 @@ export function MyShifts({
         <PeriodNav
           label={weekLabel(monday)}
           onPrev={() => setMonday(addDays(monday, -7))}
+          prevDisabled={monday <= thisWeek}
           onNext={() => setMonday(addDays(monday, 7))}
-          onToday={() => setMonday(startOfWeek(today))}
+          onToday={() => setMonday(thisWeek)}
         />
       </div>
 
@@ -50,8 +58,8 @@ export function MyShifts({
       ) : shifts.length === 0 ? (
         <div className="flex flex-col items-center py-[48px] text-center">
           <Calendar className="w-[18px] h-[18px] text-tx3 mb-[10px]" strokeWidth={2} />
-          <div className="text-[0.86rem] font-[600] text-tx">No shifts this week</div>
-          <div className="text-[0.75rem] text-tx2 mt-[4px]">Your shifts show up here once a manager publishes the schedule.</div>
+          <div className="text-[0.86rem] font-[600] text-tx">{monday === thisWeek ? "No more shifts this week" : "No shifts this week"}</div>
+          <div className="text-[0.75rem] text-tx2 mt-[4px]">Finished shifts are under History.</div>
         </div>
       ) : (
         <div className="bg-surf border border-brd rounded-[14px] overflow-hidden max-w-[640px]">
@@ -70,6 +78,7 @@ export function MyShifts({
                     tz={tzOf(s.locationId)}
                     subtitle={locations.length > 1 ? nameOf(s.locationId) : undefined}
                     now={now}
+                    actions={shiftState(s, now) === "needs_response" ? <ShiftResponseActions orgId={orgId} shiftId={s.id} /> : undefined}
                   />
                 ))}
               </div>

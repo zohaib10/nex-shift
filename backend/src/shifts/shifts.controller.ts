@@ -14,6 +14,7 @@ import { parseDateRange } from '../common/parse-date-range';
 import { OrgAccessService } from '../organizations/org-access.service';
 import { CreateShiftDto } from './dto/create-shift.dto';
 import { MarkNoShowDto } from './dto/mark-no-show.dto';
+import { RespondShiftDto } from './dto/respond-shift.dto';
 import { PublishShiftsDto } from './dto/publish-shifts.dto';
 import { UpdateShiftDto } from './dto/update-shift.dto';
 import { ShiftsService } from './shifts.service';
@@ -101,6 +102,17 @@ export class ShiftsController {
     @Body() dto: MarkNoShowDto,
   ) {
     return this.shifts.setNoShow(orgId, user.id, shiftId, dto.noShow);
+  }
+
+  // The assignee answers; the service checks it's their shift.
+  @Post(':orgId/shifts/:shiftId/respond')
+  respond(
+    @CurrentUser() user: User,
+    @Param('orgId') orgId: string,
+    @Param('shiftId') shiftId: string,
+    @Body() dto: RespondShiftDto,
+  ) {
+    return this.shifts.respond(orgId, user.id, shiftId, dto.accept);
   }
 
   @Delete(':orgId/shifts/:shiftId')

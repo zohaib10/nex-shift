@@ -1,3 +1,4 @@
+import type * as React from "react";
 import { PositionChip } from "@/features/positions/components/PositionChip";
 import type { Shift } from "../hooks/useShifts";
 import { shiftState } from "../utils/state";
@@ -10,12 +11,15 @@ export function ShiftListItem({
   tz,
   subtitle,
   now,
+  actions,
 }: {
   shift: Shift;
   tz: string;
   subtitle?: string;
   /** Pass to show the shift's status badge. */
   now?: Date;
+  /** E.g. Accept / Decline, under the details. */
+  actions?: React.ReactNode;
 }) {
   const state = now ? shiftState(shift, now) : shift.status === "draft" ? "draft" : shift.status === "cancelled" ? "cancelled" : null;
   return (
@@ -31,6 +35,7 @@ export function ShiftListItem({
         {(subtitle || shift.notes) && (
           <div className="text-[0.72rem] text-tx2 truncate mt-[1px]">{[subtitle, shift.notes].filter(Boolean).join(" · ")}</div>
         )}
+        {actions && <div className="mt-[8px]">{actions}</div>}
       </div>
     </div>
   );

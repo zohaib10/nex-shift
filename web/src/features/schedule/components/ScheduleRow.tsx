@@ -1,4 +1,5 @@
 import type * as React from "react";
+import type { DayAvailability } from "@/features/availability/utils/check";
 import type { Shift } from "../hooks/useShifts";
 import type { DateKey, WeekDay } from "../utils/time";
 import { ScheduleCell } from "./ScheduleCell";
@@ -17,6 +18,7 @@ export function ScheduleRow({
   days,
   cellShifts,
   tz,
+  availabilityOn,
   onAdd,
   onEdit,
 }: {
@@ -24,6 +26,7 @@ export function ScheduleRow({
   days: WeekDay[];
   cellShifts: (day: DateKey) => Shift[];
   tz: string;
+  availabilityOn: (day: DateKey) => DayAvailability;
   onAdd: (day: DateKey) => void;
   onEdit: (shift: Shift) => void;
 }) {
@@ -42,6 +45,7 @@ export function ScheduleRow({
           shifts={cellShifts(d.key)}
           tz={tz}
           isToday={d.isToday}
+          availability={availabilityOn(d.key)}
           onAdd={() => onAdd(d.key)}
           onEdit={onEdit}
         />

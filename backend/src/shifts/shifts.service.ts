@@ -8,6 +8,8 @@ import {
 import type { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { OrgAccessService } from '../organizations/org-access.service';
+import { AvailabilityService } from '../availability/availability.service';
+import { ShiftNotificationsService } from './shift-notifications.service';
 import {
   isOrgAdmin,
   normalizeLocationRole,
@@ -28,6 +30,9 @@ const SHIFT_SELECT = {
   status: true,
   cancelledAt: true,
   noShowAt: true,
+  responseStatus: true,
+  respondedAt: true,
+  declinedBy: { select: { id: true, firstName: true, lastName: true } },
   user: { select: { id: true, firstName: true, lastName: true } },
   position: { select: { id: true, name: true, color: true } },
 } as const;
@@ -49,6 +54,8 @@ export class ShiftsService {
   constructor(
     private prisma: PrismaService,
     private access: OrgAccessService,
+    private availability: AvailabilityService,
+    private notify: ShiftNotificationsService,
   ) {}
 
   /**
@@ -149,10 +156,11 @@ export class ShiftsService {
       startsAt: new Date(dto.startsAt),
       endsAt: new Date(dto.endsAt),
     };
-    await this.validate(draft);
+    const location = await this.validate(draft);
     return this.prisma.shift.create({
       data: {
         ...draft,
+        ...(await this.responseFields(draft, location.timezone)),
         notes: dto.notes?.trim() || null,
         createdById,
       },
@@ -181,10 +189,24 @@ export class ShiftsService {
       startsAt: dto.startsAt ? new Date(dto.startsAt) : shift.startsAt,
       endsAt: dto.endsAt ? new Date(dto.endsAt) : shift.endsAt,
     };
-    await this.validate(draft);
-    return this.prisma.shift.update({
+    const location = await this.validate(draft);
+    const reassigned = draft.userId !== shift.userId;
+    const retimed =
+      draft.startsAt.getTime() !== shift.startsAt.getTime() ||
+      draft.endsAt.getTime() !== shift.endsAt.getTime();
+    // A new person or new times means asking again (or not needing to).
+    const reassessed = reassigned || retimed;
+    // Published shifts tell the people affected; load the old assignee first.
+    const before =
+      shift.status === 'published' && reassessed
+        ? await this.notify.load(shift.id)
+        : null;
+    const updated = await this.prisma.shift.update({
       where: { id: shift.id },
       data: {
+        ...(reassessed
+          ? await this.responseFields(draft, location.timezone)
+          : {}),
         userId: draft.userId,
         positionId: draft.positionId,
         startsAt: draft.startsAt,
@@ -195,11 +217,27 @@ export class ShiftsService {
       },
       select: SHIFT_SELECT,
     });
+
+    if (before) {
+      const after = await this.notify.load(shift.id);
+      if (after && reassigned) {
+        if (before.user)
+          await this.notify.changed('unassigned', before, before.user);
+        if (after.user) await this.notify.changed('assigned', after);
+      } else if (after && retimed) {
+        await this.notify.changed('updated', after, after.user, before);
+      }
+    }
+    return updated;
   }
 
   async remove(orgId: string, actorId: string, shiftId: string) {
     const shift = await this.findManaged(orgId, actorId, shiftId);
+    // Loaded before deleting: the email needs the assignee and times.
+    const forEmail =
+      shift.status === 'published' ? await this.notify.load(shift.id) : null;
     await this.prisma.shift.delete({ where: { id: shift.id } });
+    if (forEmail) await this.notify.changed('removed', forEmail);
     return { success: true };
   }
 
@@ -212,11 +250,14 @@ export class ShiftsService {
     if (shift.endsAt <= new Date()) {
       throw new BadRequestException("A shift that's over can't be cancelled");
     }
-    return this.prisma.shift.update({
+    const cancelled = await this.prisma.shift.update({
       where: { id: shift.id },
       data: { status: 'cancelled', cancelledAt: new Date() },
       select: SHIFT_SELECT,
     });
+    const forEmail = await this.notify.load(shift.id);
+    if (forEmail) await this.notify.changed('cancelled', forEmail);
+    return cancelled;
   }
 
   /** Mark (or unmark) that the assignee didn't turn up. Only once the shift has started. */
@@ -244,16 +285,80 @@ export class ShiftsService {
     });
   }
 
+  /**
+   * The assignee accepts or declines a shift outside their availability,
+   * before it starts. Declining makes it an open shift again.
+   */
+  async respond(
+    orgId: string,
+    userId: string,
+    shiftId: string,
+    accept: boolean,
+  ) {
+    const shift = await this.prisma.shift.findFirst({
+      where: { id: shiftId, orgId, userId, status: 'published' },
+    });
+    if (!shift) throw new NotFoundException('Shift not found');
+    if (shift.responseStatus !== 'pending') {
+      throw new BadRequestException("This shift doesn't need a response");
+    }
+    if (shift.startsAt <= new Date()) {
+      throw new BadRequestException(
+        'This shift has started, so it can no longer be declined',
+      );
+    }
+    const answered = await this.prisma.shift.update({
+      where: { id: shift.id },
+      data: accept
+        ? { responseStatus: 'accepted', respondedAt: new Date() }
+        : {
+            responseStatus: 'declined',
+            respondedAt: new Date(),
+            declinedById: userId,
+            userId: null,
+          },
+      select: SHIFT_SELECT,
+    });
+    if (!accept && answered.declinedBy) {
+      await this.notify.declined(shift.id, answered.declinedBy);
+    }
+    return answered;
+  }
+
+  /** Whether the assignee must accept: only when the shift is outside their availability. */
+  private async responseFields(s: ShiftDraft, timezone: string | null) {
+    const conflict =
+      !!s.userId &&
+      (await this.availability.conflicts(
+        s.userId,
+        s.startsAt,
+        s.endsAt,
+        timezone || 'UTC',
+      ));
+    return {
+      responseStatus: conflict ? 'pending' : null,
+      respondedAt: null,
+      declinedById: null,
+    };
+  }
+
+  /** Publishes the drafts and emails each person their new shifts. */
   async publish(orgId: string, locationId: string, from: Date, to: Date) {
-    const { count } = await this.prisma.shift.updateMany({
+    const drafts = await this.prisma.shift.findMany({
       where: {
         orgId,
         locationId,
         status: 'draft',
         startsAt: { gte: from, lt: to },
       },
+      select: { id: true },
+    });
+    const ids = drafts.map((d) => d.id);
+    const { count } = await this.prisma.shift.updateMany({
+      where: { id: { in: ids }, status: 'draft' },
       data: { status: 'published' },
     });
+    await this.notify.published(ids);
     return { published: count };
   }
 
@@ -267,6 +372,7 @@ export class ShiftsService {
     return shift;
   }
 
+  /** Checks a shift's fields; returns its location. */
   private async validate(s: ShiftDraft) {
     if (isNaN(s.startsAt.getTime()) || isNaN(s.endsAt.getTime())) {
       throw new BadRequestException('Enter a valid start and end time');
@@ -292,7 +398,7 @@ export class ShiftsService {
       if (!position) throw new NotFoundException('Position not found');
     }
 
-    if (!s.userId) return;
+    if (!s.userId) return location;
     const user = await this.prisma.user.findUnique({
       where: { id: s.userId },
       select: { firstName: true },
@@ -328,6 +434,7 @@ export class ShiftsService {
         `${name} already has a shift that overlaps this time`,
       );
     }
+    return location;
   }
 
   /** The assignee must work at the location, or be an org admin. */

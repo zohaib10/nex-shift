@@ -11,6 +11,7 @@ export function PeriodNav({
   onToday,
   unit = "week",
   todayLabel = "Today",
+  prevDisabled = false,
 }: {
   label: string;
   onPrev: () => void;
@@ -18,10 +19,12 @@ export function PeriodNav({
   onToday: () => void;
   unit?: "week" | "month";
   todayLabel?: string;
+  /** E.g. Upcoming can't go before the current week. */
+  prevDisabled?: boolean;
 }) {
   return (
     <div className="flex items-center gap-[7px]">
-      <button type="button" onClick={onPrev} aria-label={`Previous ${unit}`} className={arrowClass}>
+      <button type="button" onClick={onPrev} disabled={prevDisabled} aria-label={`Previous ${unit}`} className={`${arrowClass} disabled:opacity-40 disabled:cursor-default disabled:hover:bg-surf`}>
         <ChevronLeft className="w-[14px] h-[14px]" strokeWidth={2} />
       </button>
       <button type="button" onClick={onNext} aria-label={`Next ${unit}`} className={arrowClass}>

@@ -2,6 +2,7 @@
 
 import { SlidePanel } from "@/components/ui/SlidePanel";
 import type { Position } from "@/features/positions/hooks/usePositions";
+import type { Availability } from "@/features/availability/hooks/useAvailability";
 import type { RosterMember } from "../hooks/useRoster";
 import type { Shift } from "../hooks/useShifts";
 import type { DateKey } from "../utils/time";
@@ -20,6 +21,7 @@ export function ShiftPanel({
   tz,
   roster,
   positions,
+  availability,
 }: {
   target: ShiftPanelTarget | null;
   onClose: () => void;
@@ -28,6 +30,7 @@ export function ShiftPanel({
   tz: string;
   roster: RosterMember[];
   positions: Position[];
+  availability: Map<string, Availability>;
 }) {
   // A new key per opening, so the form starts from the target's values.
   const formKey = target ? (target.kind === "edit" ? target.shift.id : `new-${target.seq}`) : "closed";
@@ -43,6 +46,7 @@ export function ShiftPanel({
           tz={tz}
           roster={roster}
           positions={positions}
+          availability={availability}
         />
       )}
     </SlidePanel>

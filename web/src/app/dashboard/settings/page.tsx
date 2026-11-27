@@ -16,7 +16,7 @@ export default function SettingsPage() {
         {dashboardKind(activeOrg) !== "staff" ? (
           <DashboardSettings />
         ) : (
-          <NoAccess title="Nothing to set up yet" hint="Settings for your shifts are coming soon." />
+          <NoAccess title="Nothing to set up yet" hint="Set when you can work on the Availability page." />
         )}
       </div>
     </>

@@ -18,6 +18,8 @@ model User {
   phoneVerified  Boolean   @default(false)
   // Dashboard cards the user has hidden (see src/auth/preferences.ts)
   hiddenDashboardCards String[] @default([])
+  // When they first saved availability. Null = never set: treated as available any time.
+  availabilitySetAt    DateTime?
   deletedAt      DateTime?
   createdAt      DateTime  @default(now())
   updatedAt      DateTime  @updatedAt
@@ -28,6 +30,9 @@ model User {
   positions         MemberPosition[]
   shifts            Shift[]         @relation("AssignedShifts")
   createdShifts     Shift[]         @relation("CreatedShifts")
+  declinedShifts    Shift[]         @relation("DeclinedShifts")
+  availability      AvailabilityWindow[]
+  unavailableDates  UnavailableDate[]
 
   @@map("users")
 }
@@ -219,6 +224,13 @@ model Shift {
   cancelledAt DateTime? @map("cancelled_at")
   // Set by a manager when the assignee didn't turn up.
   noShowAt    DateTime? @map("no_show_at")
+  // Only for shifts outside the assignee's availability, which they must
+  // accept or decline: pending | accepted | declined. Null = no answer needed.
+  // Declining makes it an open shift and records who declined.
+  responseStatus String?   @map("response_status")
+  respondedAt    DateTime? @map("responded_at")
+  declinedById   String?   @map("declined_by_id")
+  declinedBy     User?     @relation("DeclinedShifts", fields: [declinedById], references: [id], onDelete: SetNull)
   createdById String    @map("created_by_id")
   createdBy   User      @relation("CreatedShifts", fields: [createdById], references: [id])
   createdAt   DateTime  @default(now()) @map("created_at")
@@ -227,4 +239,34 @@ model Shift {
   @@index([locationId, startsAt])
   @@index([userId, startsAt])
   @@map("shifts")
+}
+
+// When someone can work, each week. Clock times in the location's timezone,
+// so "9:00–17:00" means 9 to 5 at whichever clinic the shift is at.
+// weekday: 0 = Monday … 6 = Sunday. Minutes from midnight; end may be 1440.
+// A day with no windows (once availability is set) = not available that day.
+model AvailabilityWindow {
+  id          String   @id @default(uuid())
+  userId      String   @map("user_id")
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  weekday     Int
+  startMinute Int      @map("start_minute")
+  endMinute   Int      @map("end_minute")
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  @@index([userId])
+  @@map("availability_windows")
+}
+
+// A whole day someone can't work, e.g. a holiday. `date` is "YYYY-MM-DD".
+model UnavailableDate {
+  id        String   @id @default(uuid())
+  userId    String   @map("user_id")
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  date      String
+  note      String?
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@unique([userId, date])
+  @@map("unavailable_dates")
 }

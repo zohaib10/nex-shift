@@ -4,6 +4,9 @@ import * as React from "react";
 import { Loader2, Send } from "lucide-react";
 import type { OrgLocation } from "@/context/OrgContext";
 import { usePositions } from "@/features/positions/hooks/usePositions";
+import { useMe } from "@/features/settings/hooks/usePreferences";
+import { useLocationAvailability } from "@/features/availability/hooks/useLocationAvailability";
+import { dayAvailability } from "@/features/availability/utils/check";
 import { PositionChip } from "@/features/positions/components/PositionChip";
 import { apiErrorMessage } from "@/features/team/hooks/useTeam";
 import { useRoster, type RosterMember } from "../hooks/useRoster";
@@ -28,11 +31,14 @@ export function ScheduleBoard({ orgId, location }: { orgId: string; location: Or
   const { data: roster = [] } = useRoster(orgId, location.id);
   const { data: positions = [] } = usePositions(orgId);
   const publish = usePublishShifts(orgId);
+  const { data: availabilityRows = [] } = useLocationAvailability(orgId, location.id, monday, addDays(monday, 6));
+  const availability = new Map(availabilityRows.map((a) => [a.userId, a]));
 
   const days = weekDays(monday, today);
   const cells = groupByCell(shifts, tz);
   const drafts = shifts.filter((s) => s.status === "draft").length;
-  const rows = buildRows(roster, shifts);
+  const { data: me } = useMe();
+  const rows = buildRows(roster, shifts, me?.id ?? null);
 
   function openNew(rowId: string, day: DateKey) {
     seq.current += 1;
@@ -72,6 +78,7 @@ export function ScheduleBoard({ orgId, location }: { orgId: string; location: Or
           rows={rows}
           cells={cells}
           tz={tz}
+          availabilityOn={(rowId, day) => dayAvailability(availability.get(rowId), day)}
           onAdd={openNew}
           onEdit={(shift) => setTarget({ kind: "edit", shift })}
         />
@@ -82,7 +89,7 @@ export function ScheduleBoard({ orgId, location }: { orgId: string; location: Or
         </p>
       )}
       <p className="text-[0.7rem] text-tx3 mt-[10px]">
-        Times are in {tz.replace(/_/g, " ")}. Dashed shifts are drafts that staff can&apos;t see until you publish.
+        Times are in {tz.replace(/_/g, " ")}. Dashed shifts are drafts that staff can&apos;t see until you publish. Striped days are when someone isn&apos;t available.
       </p>
 
       <ShiftPanel
@@ -93,6 +100,7 @@ export function ScheduleBoard({ orgId, location }: { orgId: string; location: Or
         tz={tz}
         roster={roster}
         positions={positions}
+        availability={availability}
       />
     </>
   );
@@ -100,12 +108,16 @@ export function ScheduleBoard({ orgId, location }: { orgId: string; location: Or
 
 /**
  * Open shifts first, then everyone who works here. Admins work everywhere, so
- * they only get a row in weeks they have shifts here. People with shifts who
+ * they only get a row in weeks they have shifts here, except the viewer, who
+ * always sees their own row so they can schedule themselves. People with shifts who
  * have since left still get a row so those shifts stay visible.
  */
-function buildRows(roster: RosterMember[], shifts: Shift[]): ScheduleRowData[] {
+function buildRows(roster: RosterMember[], shifts: Shift[], viewerId: string | null): ScheduleRowData[] {
   const withShifts = new Set(shifts.map((s) => s.userId).filter(Boolean));
-  const shown = roster.filter((m) => m.role !== "admin" || withShifts.has(m.userId));
+  const shown = roster
+    .filter((m) => m.role !== "admin" || withShifts.has(m.userId) || m.userId === viewerId)
+    // The viewer's own row first, right under Open shifts.
+    .sort((a, b) => Number(b.userId === viewerId) - Number(a.userId === viewerId));
   const hoursFor = (id: string | null) => {
     const h = totalHours(shifts.filter((s) => s.userId === id));
     return h > 0 ? formatHours(h) : null;
@@ -120,7 +132,7 @@ function buildRows(roster: RosterMember[], shifts: Shift[]): ScheduleRowData[] {
     },
     ...shown.map((m) => ({
       id: m.userId,
-      label: `${m.firstName} ${m.lastName}`.trim() || "Unnamed",
+      label: `${`${m.firstName} ${m.lastName}`.trim() || "Unnamed"}${m.userId === viewerId ? " (you)" : ""}`,
       detail: m.positions.length
         ? m.positions.map((p) => <PositionChip key={p.id} position={p} className="!text-[0.6rem] !px-[5px]" />)
         : <span className="text-[0.64rem] text-tx3 capitalize">{m.role}</span>,

@@ -4,26 +4,23 @@ import * as React from "react";
 import { History, Loader2 } from "lucide-react";
 import type { OrgLocation } from "@/context/OrgContext";
 import { apiErrorMessage } from "@/features/team/hooks/useTeam";
-import { useShifts } from "../hooks/useShifts";
+import { useMonthHistory } from "../hooks/useMonthHistory";
 import { useNow } from "../hooks/useNow";
-import { shiftState } from "../utils/state";
 import {
   addMonths,
   browserTimeZone,
   dateKeyIn,
   dayLabel,
-  hoursBetween,
   locationTimeZone,
   monthLabel,
   startOfMonth,
-  zonedToUtc,
   type DateKey,
 } from "../utils/time";
 import { PeriodNav } from "./PeriodNav";
 import { HistorySummary } from "./HistorySummary";
 import { ShiftListItem } from "./ShiftListItem";
 
-/** A staff member's past shifts, a month at a time, newest first, with totals. */
+/** A staff member's finished shifts, a month at a time, newest first, with totals. */
 export function ShiftHistory({
   orgId,
   locations,
@@ -40,22 +37,9 @@ export function ShiftHistory({
   const thisMonth = startOfMonth(dateKeyIn(now, tz));
   const [month, setMonth] = React.useState<DateKey>(thisMonth);
 
-  const range = {
-    from: zonedToUtc(month, "00:00", tz).toISOString(),
-    to: zonedToUtc(addMonths(month, 1), "00:00", tz).toISOString(),
-  };
-  const { data: shifts = [], isLoading, error } = useShifts(orgId, range, locationId);
+  const { past, totals, isLoading, error } = useMonthHistory(orgId, locationId, month, tz, now);
 
   const tzOf = (id: string) => locationTimeZone(locations.find((l) => l.id === id));
-  // History = shifts that started this month and have begun (or were cancelled), newest first.
-  // The query returns overlaps, so an overnight shift from last month is dropped here.
-  const past = shifts
-    .filter((s) => s.startsAt >= range.from)
-    .filter((s) => new Date(s.startsAt) <= now || s.status === "cancelled")
-    .sort((a, b) => b.startsAt.localeCompare(a.startsAt));
-  const states = past.map((s) => shiftState(s, now));
-  const completed = past.filter((_, i) => states[i] === "completed");
-
   return (
     <>
       <div className="mb-[14px]">
@@ -74,12 +58,7 @@ export function ShiftHistory({
         <div className="flex justify-center py-[48px]"><Loader2 className="w-[18px] h-[18px] animate-spin text-acc" /></div>
       ) : (
         <>
-          <HistorySummary
-            hours={completed.reduce((sum, s) => sum + hoursBetween(s.startsAt, s.endsAt), 0)}
-            completed={completed.length}
-            noShows={states.filter((s) => s === "no_show").length}
-            cancelled={states.filter((s) => s === "cancelled").length}
-          />
+          <HistorySummary totals={totals} caption={monthLabel(month)} />
           {past.length === 0 ? (
             <div className="flex flex-col items-center py-[40px] text-center">
               <History className="w-[18px] h-[18px] text-tx3 mb-[10px]" strokeWidth={2} />

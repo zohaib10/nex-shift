@@ -7,6 +7,8 @@ import { useShifts } from "../hooks/useShifts";
 import { useNow } from "../hooks/useNow";
 import { locationTimeZone } from "../utils/time";
 import { ShiftTile } from "./ShiftTile";
+import { ShiftResponseActions } from "./ShiftResponseActions";
+import { shiftState } from "../utils/state";
 
 const LOOKAHEAD_DAYS = 14;
 
@@ -56,6 +58,7 @@ export function MyShiftTiles({ orgId, locations }: { orgId: string | null; locat
               tz={locationTimeZone(location(s.locationId))}
               locationName={location(s.locationId)?.name}
               now={now}
+              actions={shiftState(s, now) === "needs_response" ? <ShiftResponseActions orgId={orgId} shiftId={s.id} /> : undefined}
             />
           ))}
         </div>

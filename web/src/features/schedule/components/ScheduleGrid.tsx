@@ -1,3 +1,4 @@
+import type { DayAvailability } from "@/features/availability/utils/check";
 import type { Shift } from "../hooks/useShifts";
 import { cellKey } from "../utils/group";
 import type { DateKey, WeekDay } from "../utils/time";
@@ -9,6 +10,7 @@ export function ScheduleGrid({
   rows,
   cells,
   tz,
+  availabilityOn,
   onAdd,
   onEdit,
 }: {
@@ -16,6 +18,7 @@ export function ScheduleGrid({
   rows: ScheduleRowData[];
   cells: Map<string, Shift[]>;
   tz: string;
+  availabilityOn: (rowId: string, day: DateKey) => DayAvailability;
   onAdd: (rowId: string, day: DateKey) => void;
   onEdit: (shift: Shift) => void;
 }) {
@@ -38,6 +41,7 @@ export function ScheduleGrid({
             days={days}
             cellShifts={(day) => cells.get(cellKey(r.id, day)) ?? []}
             tz={tz}
+            availabilityOn={(day) => availabilityOn(r.id, day)}
             onAdd={(day) => onAdd(r.id, day)}
             onEdit={onEdit}
           />

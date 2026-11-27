@@ -1,5 +1,5 @@
 import type * as React from "react";
-import { BarChart3, Building2, Calendar, ClipboardList, LayoutDashboard, Settings, Users } from "lucide-react";
+import { BarChart3, Building2, Calendar, CalendarClock, ClipboardList, LayoutDashboard, Settings, Users } from "lucide-react";
 import type { dashboardKind } from "@/lib/roles";
 
 export type Audience = ReturnType<typeof dashboardKind>;
@@ -17,6 +17,7 @@ export interface NavEntry {
 export const NAV_MAIN: NavEntry[] = [
   { label: "Dashboard", icon: LayoutDashboard, href: "/dashboard", for: ["admin", "manager", "staff"], ready: true },
   { label: "Schedule", icon: Calendar, href: "/dashboard/schedule", for: ["admin", "manager", "staff"], ready: true },
+  { label: "Availability", icon: CalendarClock, href: "/dashboard/availability", for: ["admin", "manager", "staff"], ready: true },
   { label: "Team", icon: Users, href: "/dashboard/team", for: ["admin", "manager"], ready: true },
   { label: "Requests", icon: ClipboardList, href: "/dashboard/requests", for: ["admin", "manager", "staff"] },
 ];

@@ -1,4 +1,6 @@
 import { Plus } from "lucide-react";
+import type { DayAvailability } from "@/features/availability/utils/check";
+import { formatWindows } from "@/features/availability/utils/minutes";
 import type { Shift } from "../hooks/useShifts";
 import { ShiftChip } from "./ShiftChip";
 
@@ -7,17 +9,34 @@ export function ScheduleCell({
   shifts,
   tz,
   isToday,
+  availability,
   onAdd,
   onEdit,
 }: {
   shifts: Shift[];
   tz: string;
   isToday: boolean;
+  availability: DayAvailability;
   onAdd: () => void;
   onEdit: (shift: Shift) => void;
 }) {
   return (
-    <div className={`group min-h-[56px] p-[5px] border-l border-brd flex flex-col gap-[4px] ${isToday ? "bg-acc-bg/40" : ""}`}>
+    <div
+      className={`group min-h-[56px] p-[5px] border-l border-brd flex flex-col gap-[4px] ${isToday ? "bg-acc-bg/40" : ""}`}
+      style={
+        availability.kind === "off"
+          ? { backgroundImage: "repeating-linear-gradient(135deg, transparent 0 6px, var(--color-brd) 6px 7px)" }
+          : undefined
+      }
+    >
+      {availability.kind === "off" && (
+        <div className="text-[0.6rem] font-[600] text-tx3 truncate" title={availability.date?.note ?? undefined}>
+          {availability.date ? `Off${availability.date.note ? ` · ${availability.date.note}` : ""}` : "Unavailable"}
+        </div>
+      )}
+      {availability.kind === "hours" && (
+        <div className="text-[0.6rem] text-tx3 truncate tabular-nums" title="Available">{formatWindows(availability.windows)}</div>
+      )}
       {shifts.map((s) => <ShiftChip key={s.id} shift={s} tz={tz} onClick={() => onEdit(s)} />)}
       <button
         type="button"

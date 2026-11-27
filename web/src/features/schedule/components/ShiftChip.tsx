@@ -8,6 +8,8 @@ export function ShiftChip({ shift, tz, onClick }: { shift: Shift; tz: string; on
   const draft = shift.status === "draft";
   const cancelled = shift.status === "cancelled";
   const noShow = !!shift.noShowAt;
+  // Waiting on the assignee, or turned down (it's now an open shift).
+  const response = cancelled || noShow ? null : shift.responseStatus === "pending" ? "Awaiting reply" : shift.responseStatus === "declined" && shift.declinedBy ? `Declined · ${shift.declinedBy.firstName}` : null;
   return (
     <button
       type="button"
@@ -17,6 +19,9 @@ export function ShiftChip({ shift, tz, onClick }: { shift: Shift; tz: string; on
       style={{ background: tint(color, draft ? 0.06 : 0.14), borderColor: tint(color, draft ? 0.6 : 0.35), borderLeft: `3px solid ${color}` }}
     >
       <div className={`text-[0.72rem] font-[600] text-tx tabular-nums leading-[1.3] ${cancelled ? "line-through" : ""}`}>{timeRange(shift.startsAt, shift.endsAt, tz)}</div>
+      {response && (
+        <div className="text-[0.6rem] font-[700] uppercase tracking-[0.05em] leading-[1.3] text-[#FFB000] truncate">{response}</div>
+      )}
       {(cancelled || noShow) && (
         <div className={`text-[0.6rem] font-[700] uppercase tracking-[0.05em] leading-[1.3] ${noShow ? "text-[#FF4D4D]" : "text-tx3"}`}>
           {cancelled ? "Cancelled" : "No-show"}

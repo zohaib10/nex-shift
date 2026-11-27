@@ -19,6 +19,13 @@ export interface Shift {
   cancelledAt: string | null;
   /** Set when a manager marked that the assignee didn't turn up. */
   noShowAt: string | null;
+  /**
+   * Only for shifts outside the assignee's availability: they must accept or
+   * decline. Declining makes it open, with `declinedBy` set. Null = no answer needed.
+   */
+  responseStatus: "pending" | "accepted" | "declined" | null;
+  respondedAt: string | null;
+  declinedBy: { id: string; firstName: string; lastName: string } | null;
   user: { id: string; firstName: string; lastName: string } | null;
   position: Position | null;
 }
@@ -105,6 +112,16 @@ export function useSetNoShow(orgId: string | null) {
   return useMutation<Shift, ApiError, { shiftId: string; noShow: boolean }>({
     mutationFn: async ({ shiftId, noShow }) =>
       (await api.patch(`/organizations/${orgId}/shifts/${shiftId}/no-show`, { noShow })).data,
+    onSuccess: invalidate,
+  });
+}
+
+/** The assignee accepts or declines a shift outside their availability. */
+export function useRespondToShift(orgId: string | null) {
+  const invalidate = useInvalidateShifts(orgId);
+  return useMutation<Shift, ApiError, { shiftId: string; accept: boolean }>({
+    mutationFn: async ({ shiftId, accept }) =>
+      (await api.post(`/organizations/${orgId}/shifts/${shiftId}/respond`, { accept })).data,
     onSuccess: invalidate,
   });
 }

@@ -7,6 +7,8 @@ import { DatePicker } from "@/components/ui/DatePicker";
 import { TimePicker } from "@/components/ui/TimePicker";
 import type { Position } from "@/features/positions/hooks/usePositions";
 import { apiErrorMessage } from "@/features/team/hooks/useTeam";
+import type { Availability } from "@/features/availability/hooks/useAvailability";
+import { availabilityProblem } from "@/features/availability/utils/check";
 import type { RosterMember } from "../hooks/useRoster";
 import { useCancelShift, useCreateShift, useDeleteShift, useSetNoShow, useUpdateShift, type ShiftInput } from "../hooks/useShifts";
 import { shiftState } from "../utils/state";
@@ -28,6 +30,7 @@ export function ShiftForm({
   tz,
   roster,
   positions,
+  availability,
 }: {
   target: ShiftPanelTarget;
   onDone: () => void;
@@ -36,6 +39,8 @@ export function ShiftForm({
   tz: string;
   roster: RosterMember[];
   positions: Position[];
+  /** By user id; drives the "not available" warning. Never blocks saving. */
+  availability: Map<string, Availability>;
 }) {
   const existing = target.kind === "edit" ? target.shift : null;
   const [day, setDay] = React.useState(existing ? dateKeyIn(existing.startsAt, tz) : target.kind === "new" ? target.day : "");
@@ -62,7 +67,14 @@ export function ShiftForm({
   const readOnly = state === "cancelled";
   const canCancel = existing?.status === "published" && new Date(existing.endsAt) > now;
   const canMarkNoShow = existing?.status === "published" && !!existing.userId && new Date(existing.startsAt) <= now;
-  const canDelete = existing?.status === "draft" || state === "cancelled";
+  // Any shift can be deleted. For a published one, cancelling is usually better:
+  // deleting removes it from the assignee's schedule and history without a trace.
+  const canDelete = !!existing;
+  const deleteWarning = existing?.status === "published" && state !== "completed" && state !== "no_show"
+    ? "It disappears from their schedule without showing as cancelled."
+    : existing?.status === "published"
+      ? "It's removed from their shift history and hours."
+      : null;
 
   // An end time at or before the start means the shift runs past midnight.
   const overnight = !!start && !!end && end <= start;
@@ -74,6 +86,8 @@ export function ShiftForm({
   const eligible = positionId ? roster.filter((m) => m.positions.some((p) => p.id === positionId)) : roster;
   const assignee = roster.find((m) => m.userId === userId);
   const assigneeUnqualified = !!assignee && !eligible.includes(assignee);
+  const problemFor = (id: string) => (startsAt && endsAt ? availabilityProblem(availability.get(id), startsAt, endsAt, tz) : null);
+  const availabilityWarning = userId && !assigneeUnqualified ? problemFor(userId) : null;
 
   function changePosition(id: string | null) {
     setPositionId(id);
@@ -118,7 +132,13 @@ export function ShiftForm({
                   ? "This shift was cancelled. The assignee sees it crossed out."
                   : state === "no_show"
                     ? "Marked as a no-show. It doesn't count toward hours worked."
-                    : "Published: changes show on their schedule right away."}
+                    : existing.responseStatus === "pending"
+                      ? "It's outside their availability, so they've been asked to accept or decline."
+                      : existing.responseStatus === "declined" && existing.declinedBy
+                        ? `${existing.declinedBy.firstName} declined this shift, so it's open again.`
+                        : existing.responseStatus === "accepted"
+                          ? "Outside their availability, but they accepted it."
+                          : "Published: changes show on their schedule right away."}
             </span>
           </div>
         )}
@@ -162,9 +182,19 @@ export function ShiftForm({
         >
           <Select value={assigneeUnqualified ? "" : (userId ?? "")} onChange={(e) => changePerson(e.target.value || null)}>
             <option value="">Open shift (nobody yet)</option>
-            {eligible.map((m) => <option key={m.userId} value={m.userId}>{fullName(m) || "Unnamed"}</option>)}
+            {eligible.map((m) => (
+              <option key={m.userId} value={m.userId}>
+                {fullName(m) || "Unnamed"}{problemFor(m.userId) ? " (unavailable)" : ""}
+              </option>
+            ))}
           </Select>
         </FormField>
+
+        {availabilityWarning && (
+          <p className="text-[0.74rem] text-[#FFB000] bg-[rgba(255,176,0,0.1)] border border-[rgba(255,176,0,0.3)] rounded-[8px] p-[8px_11px] -mt-[6px]">
+            {availabilityWarning}. {assignee?.firstName || "They"} will be asked to accept or decline this shift when it&apos;s published.
+          </p>
+        )}
 
         <FormField label="Notes">
           <textarea
@@ -212,6 +242,9 @@ export function ShiftForm({
               >
                 {remove.isPending ? "Deleting…" : confirm === "delete" ? "Click again to delete this shift" : "Delete shift"}
               </button>
+            )}
+            {canDelete && confirm === "delete" && deleteWarning && (
+              <p className="text-[0.72rem] text-tx3 -mt-[4px]">{deleteWarning}{canCancel ? " Cancel it instead to let them know." : ""}</p>
             )}
           </div>
         )}

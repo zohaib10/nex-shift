@@ -10,6 +10,7 @@ import { InvitesModule } from './invites/invites.module';
 import { MembersModule } from './members/members.module';
 import { PositionsModule } from './positions/positions.module';
 import { ShiftsModule } from './shifts/shifts.module';
+import { AvailabilityModule } from './availability/availability.module';
 
 @Module({
   imports: [
@@ -26,6 +27,7 @@ import { ShiftsModule } from './shifts/shifts.module';
     MembersModule,
     PositionsModule,
     ShiftsModule,
+    AvailabilityModule,
   ],
 })
 export class AppModule {}

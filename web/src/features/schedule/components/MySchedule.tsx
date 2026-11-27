@@ -5,6 +5,7 @@ import type { OrgLocation } from "@/context/OrgContext";
 import { Tabs } from "@/components/ui/Tabs";
 import { MyShifts } from "./MyShifts";
 import { ShiftHistory } from "./ShiftHistory";
+import { MonthToDateSummary } from "./MonthToDateSummary";
 
 type Tab = "upcoming" | "history";
 
@@ -24,7 +25,10 @@ export function MySchedule({ orgId, locations, locationId }: { orgId: string; lo
     <>
       <Tabs tabs={TABS} value={tab} onChange={(t) => router.replace(t === "upcoming" ? pathname : `${pathname}?tab=${t}`)} />
       {tab === "upcoming" ? (
-        <MyShifts orgId={orgId} locations={locations} locationId={locationId} />
+        <>
+          <MonthToDateSummary orgId={orgId} locations={locations} locationId={locationId} />
+          <MyShifts orgId={orgId} locations={locations} locationId={locationId} />
+        </>
       ) : (
         <ShiftHistory orgId={orgId} locations={locations} locationId={locationId} />
       )}
