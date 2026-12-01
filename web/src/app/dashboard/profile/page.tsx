@@ -14,8 +14,8 @@ export default function ProfilePage() {
   };
 
   return (
-    <div className="grid grid-cols-[220px_1fr] min-h-[calc(100svh-58px)] pt-[58px]">
-      <aside className="border-r border-brd p-[24px_12px]">
+    <div className="grid grid-cols-1 md:grid-cols-[220px_1fr] min-h-[calc(100svh-58px)] pt-[58px]">
+      <aside className="border-b md:border-b-0 md:border-r border-brd p-[24px_12px]">
         <button 
           className="flex items-center gap-[10px] w-full p-[9px_14px] rounded-[8px] border-none bg-transparent font-inherit text-[0.85rem] font-medium text-red-500 cursor-pointer transition-colors duration-150 hover:bg-red-500/10"
           onClick={handleLogout}
@@ -24,7 +24,7 @@ export default function ProfilePage() {
           Log out
         </button>
       </aside>
-      <main className="p-[40px] animate-up">
+      <main className="p-[20px] md:p-[40px] animate-up">
         {/* Right side is intentionally empty for future content per user specs */}
       </main>
     </div>

@@ -14,7 +14,7 @@ export default function LocationsPage() {
   return (
     <>
       <Topbar title="Locations" subtitle={activeOrg?.name} />
-      <div className="flex-1 overflow-y-auto p-[22px]">
+      <div className="flex-1 overflow-y-auto p-[14px] md:p-[22px]">
         {activeOrg && isOrgAdmin(activeOrg.role) ? (
           <LocationsView org={activeOrg} />
         ) : (

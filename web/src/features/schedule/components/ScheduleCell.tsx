@@ -42,7 +42,7 @@ export function ScheduleCell({
         type="button"
         onClick={onAdd}
         aria-label="Add shift"
-        className="w-full flex-1 min-h-[22px] rounded-[6px] border border-dashed border-brd2 bg-transparent flex items-center justify-center text-tx3 hover:text-acc hover:border-acc cursor-pointer transition-all opacity-0 group-hover:opacity-100 focus:opacity-100"
+        className="w-full flex-1 min-h-[22px] rounded-[6px] border border-dashed border-brd2 bg-transparent flex items-center justify-center text-tx3 hover:text-acc hover:border-acc cursor-pointer transition-all opacity-0 group-hover:opacity-100 focus:opacity-100 [@media(hover:none)]:opacity-100"
       >
         <Plus className="w-[12px] h-[12px]" strokeWidth={2.5} />
       </button>

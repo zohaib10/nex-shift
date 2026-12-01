@@ -80,17 +80,18 @@ export function ManagerDashboard({ user }: { user: SessionUser | null }) {
 
   return (
     <>
-      <Topbar title="Dashboard" subtitle={selectedLocName}>
-        <button className="w-[32px] h-[32px] rounded-[8px] border border-brd2 bg-surf flex items-center justify-center text-tx2 hover:bg-surf2 transition-colors relative">
+      <Topbar title="Dashboard" subtitle={selectedLocName} subtitleDesktopOnly>
+        <button aria-label="Notifications" className="w-[32px] h-[32px] shrink-0 rounded-[8px] border border-brd2 bg-surf flex items-center justify-center text-tx2 hover:bg-surf2 transition-colors relative">
           <Bell className="w-[14px] h-[14px]" strokeWidth={2} />
         </button>
-        <Link href="/dashboard/schedule" className="h-[30px] px-[13px] rounded-[8px] bg-acc text-[#07090E] text-[0.76rem] font-[600] flex items-center gap-[5px] hover:opacity-85 transition-opacity no-underline">
+        {/* Icon-only on phones, where the label crowds the bar. */}
+        <Link href="/dashboard/schedule" aria-label="Schedule" className="h-[32px] w-[32px] sm:w-auto sm:px-[13px] justify-center rounded-[8px] bg-acc text-[#07090E] text-[0.76rem] font-[600] flex items-center gap-[5px] hover:opacity-85 transition-opacity no-underline">
           <Plus className="w-[13px] h-[13px]" strokeWidth={2.5} />
-          Schedule
+          <span className="hidden sm:inline">Schedule</span>
         </Link>
       </Topbar>
 
-      <div className={`flex-1 overflow-y-auto p-[22px] ${fillCards ? "flex flex-col" : ""}`}>
+      <div className={`flex-1 overflow-y-auto p-[14px] md:p-[22px] ${fillCards ? "flex flex-col" : ""}`}>
         <Greeting firstName={user?.firstName} details={`${dateStr} · ${selectedLocName} · ${activeOrg?.name ?? ""}`} />
         {/* Owners run the org rather than work shifts, so they aren't nudged. */}
         {activeOrg?.role !== "owner" && cards.ready && !cards.isHidden("availabilityReminder") && <SetAvailabilityPrompt onDismiss={() => hide("availabilityReminder")} />}
@@ -105,7 +106,7 @@ export function ManagerDashboard({ user }: { user: SessionUser | null }) {
         )}
         {hiddenNotice("positionsReminder")}
 
-        <div className="grid grid-cols-4 gap-[11px] mb-[18px]" style={{ animation: "up 0.5s 0.04s both" }}>
+        <div className="grid grid-cols-2 xl:grid-cols-4 gap-[11px] mb-[18px]" style={{ animation: "up 0.5s 0.04s both" }}>
           <StatCard
             icon={Users}
             iconClass="text-acc"
@@ -140,7 +141,7 @@ export function ManagerDashboard({ user }: { user: SessionUser | null }) {
         </div>
 
         <div
-          className={`grid grid-cols-[1fr_280px] gap-[14px] ${fillCards ? "flex-1 min-h-[360px]" : "mb-[14px]"}`}
+          className={`grid grid-cols-1 lg:grid-cols-[1fr_280px] gap-[14px] ${fillCards ? "lg:flex-1 lg:min-h-[360px]" : "mb-[14px]"}`}
           style={{ animation: "up 0.5s 0.08s both" }}
         >
           <TodayScheduleCard

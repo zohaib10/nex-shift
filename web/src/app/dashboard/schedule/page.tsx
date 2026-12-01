@@ -22,7 +22,7 @@ export default function SchedulePage() {
   return (
     <>
       <Topbar title="Schedule" subtitle={location?.name ?? (managed.length ? "All Locations" : activeOrg?.name)} />
-      <div className="flex-1 overflow-y-auto p-[22px]">
+      <div className="flex-1 overflow-y-auto p-[14px] md:p-[22px]">
         {!activeOrg ? (
           <NoAccess title="No organization yet" hint="Create or join an organization to see a schedule." />
         ) : location && managesLocation ? (

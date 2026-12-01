@@ -36,8 +36,8 @@ export function LocationsView({ org }: { org: UserOrg }) {
   return (
     <>
       <div className="bg-surf border border-brd rounded-[14px] overflow-hidden animate-up">
-        <div className="flex justify-between items-center p-[13px_17px] border-b border-brd">
-          <div>
+        <div className="flex justify-between items-center gap-[12px] p-[13px_17px] border-b border-brd">
+          <div className="min-w-0">
             <div className="text-[0.84rem] font-[600] tracking-[-0.02em] text-tx">Locations</div>
             <div className="text-[0.68rem] text-tx2 mt-[1px]">Each location&apos;s address sets its time zone; its opening hours are what coverage gaps are measured against.</div>
           </div>

@@ -4,6 +4,7 @@ import React, { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { PageLoader } from "@/components/PageLoader";
 import { OrgProvider } from "@/context/OrgContext";
+import { SidebarProvider } from "@/context/SidebarContext";
 import { hasSession } from "@/lib/session";
 import { AppSidebar } from "@/features/dashboard/components/sidebar/AppSidebar";
 
@@ -23,12 +24,14 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
 
   return (
     <OrgProvider>
+      <SidebarProvider>
       <div className="flex h-[100svh] overflow-hidden bg-bg text-tx transition-colors duration-300">
         <AppSidebar />
         <main className="flex-1 flex flex-col overflow-hidden min-w-0">
           {children}
         </main>
       </div>
+      </SidebarProvider>
     </OrgProvider>
   );
 }

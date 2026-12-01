@@ -2,9 +2,9 @@ import type { OrgLocation } from "@/context/OrgContext";
 import { LOCATION_ROLE_LABEL } from "@/lib/roles";
 
 /** The locations a staff member works at, with their role at each. */
-export function MyLocationsCard({ locations }: { locations: OrgLocation[] }) {
+export function MyLocationsCard({ locations, className = "" }: { locations: OrgLocation[]; className?: string }) {
   return (
-    <div className="bg-surf border border-brd rounded-[14px] overflow-hidden self-start">
+    <div className={`bg-surf border border-brd rounded-[14px] overflow-hidden self-start ${className}`}>
       <div className="p-[13px_17px] border-b border-brd">
         <div className="text-[0.84rem] font-[600] tracking-[-0.02em] text-tx">My Locations</div>
         <div className="text-[0.68rem] text-tx2 mt-[1px]">Where you work</div>

@@ -12,7 +12,7 @@ export default function SettingsPage() {
   return (
     <>
       <Topbar title="Settings" />
-      <div className="flex-1 overflow-y-auto p-[22px]">
+      <div className="flex-1 overflow-y-auto p-[14px] md:p-[22px]">
         {dashboardKind(activeOrg) !== "staff" ? (
           <DashboardSettings />
         ) : (

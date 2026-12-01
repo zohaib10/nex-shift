@@ -31,8 +31,8 @@ export function ScheduleRow({
   onEdit: (shift: Shift) => void;
 }) {
   return (
-    <div className="grid grid-cols-[170px_repeat(7,minmax(104px,1fr))] border-t border-brd">
-      <div className="px-[12px] py-[8px] min-w-0">
+    <div className="grid grid-cols-[124px_repeat(7,minmax(104px,1fr))] md:grid-cols-[170px_repeat(7,minmax(104px,1fr))] border-t border-brd">
+      <div className="sticky left-0 z-[2] bg-surf px-[12px] py-[8px] min-w-0">
         <div className="flex items-baseline justify-between gap-[6px]">
           <span className="text-[0.8rem] font-[600] text-tx truncate">{row.label}</span>
           {row.hours && <span className="text-[0.66rem] text-tx3 tabular-nums shrink-0">{row.hours}</span>}

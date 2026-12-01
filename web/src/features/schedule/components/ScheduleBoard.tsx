@@ -13,8 +13,10 @@ import { useRoster, type RosterMember } from "../hooks/useRoster";
 import { usePublishShifts, useShifts, type Shift } from "../hooks/useShifts";
 import { OPEN_ROW, groupByCell, totalHours } from "../utils/group";
 import { addDays, dateKeyIn, formatHours, locationTimeZone, startOfWeek, weekDays, weekLabel, weekRange, type DateKey } from "../utils/time";
+import { DayStrip } from "./DayStrip";
 import { PeriodNav } from "./PeriodNav";
 import { ScheduleGrid } from "./ScheduleGrid";
+import { ScheduleDay } from "./ScheduleDay";
 import type { ScheduleRowData } from "./ScheduleRow";
 import { ShiftPanel, type ShiftPanelTarget } from "./ShiftPanel";
 
@@ -22,7 +24,9 @@ import { ShiftPanel, type ShiftPanelTarget } from "./ShiftPanel";
 export function ScheduleBoard({ orgId, location }: { orgId: string; location: OrgLocation }) {
   const tz = locationTimeZone(location);
   const today = dateKeyIn(new Date(), tz);
-  const [monday, setMonday] = React.useState<DateKey>(() => startOfWeek(today));
+  // The day picked in the phone view; its week is the one shown (and the whole grid on wider screens).
+  const [day, setDay] = React.useState<DateKey>(today);
+  const monday = startOfWeek(day);
   const [target, setTarget] = React.useState<ShiftPanelTarget | null>(null);
   const seq = React.useRef(0);
 
@@ -40,6 +44,9 @@ export function ScheduleBoard({ orgId, location }: { orgId: string; location: Or
   const { data: me } = useMe();
   const rows = buildRows(roster, shifts, me?.id ?? null);
 
+  const availabilityOn = (rowId: string, d: DateKey) => dayAvailability(availability.get(rowId), d);
+  const onEdit = (shift: Shift) => setTarget({ kind: "edit", shift });
+
   function openNew(rowId: string, day: DateKey) {
     seq.current += 1;
     setTarget({ kind: "new", day, userId: rowId === OPEN_ROW ? null : rowId, seq: seq.current });
@@ -50,9 +57,9 @@ export function ScheduleBoard({ orgId, location }: { orgId: string; location: Or
       <div className="flex flex-wrap items-center justify-between gap-[10px] mb-[14px]">
         <PeriodNav
           label={weekLabel(monday)}
-          onPrev={() => setMonday(addDays(monday, -7))}
-          onNext={() => setMonday(addDays(monday, 7))}
-          onToday={() => setMonday(startOfWeek(today))}
+          onPrev={() => setDay(addDays(day, -7))}
+          onNext={() => setDay(addDays(day, 7))}
+          onToday={() => setDay(today)}
         />
         <div className="flex items-center gap-[10px]">
           {publish.isSuccess && drafts === 0 && <span className="text-[0.74rem] text-acc">Published</span>}
@@ -73,15 +80,29 @@ export function ScheduleBoard({ orgId, location }: { orgId: string; location: Or
       {isLoading ? (
         <div className="flex justify-center py-[48px]"><Loader2 className="w-[18px] h-[18px] animate-spin text-acc" /></div>
       ) : (
-        <ScheduleGrid
-          days={days}
-          rows={rows}
-          cells={cells}
-          tz={tz}
-          availabilityOn={(rowId, day) => dayAvailability(availability.get(rowId), day)}
-          onAdd={openNew}
-          onEdit={(shift) => setTarget({ kind: "edit", shift })}
-        />
+        <>
+          <div className="hidden md:block">
+            <ScheduleGrid
+              days={days}
+              rows={rows}
+              cells={cells}
+              tz={tz}
+              availabilityOn={availabilityOn}
+              onAdd={openNew}
+              onEdit={onEdit}
+            />
+          </div>
+          {/* Phones get one day at a time: the week grid only fits two days across. */}
+          <div className="md:hidden">
+            <DayStrip
+              days={days}
+              selected={day}
+              shiftCount={(d) => shifts.filter((s) => s.status !== "cancelled" && dateKeyIn(s.startsAt, tz) === d).length}
+              onSelect={setDay}
+            />
+            <ScheduleDay day={day} rows={rows} cells={cells} tz={tz} availabilityOn={availabilityOn} onAdd={openNew} onEdit={onEdit} />
+          </div>
+        </>
       )}
       {roster.filter((m) => m.role !== "admin").length === 0 && !isLoading && (
         <p className="text-[0.74rem] text-tx3 mt-[10px]">
@@ -89,7 +110,7 @@ export function ScheduleBoard({ orgId, location }: { orgId: string; location: Or
         </p>
       )}
       <p className="text-[0.7rem] text-tx3 mt-[10px]">
-        Times are in {tz.replace(/_/g, " ")}. Dashed shifts are drafts that staff can&apos;t see until you publish. Striped days are when someone isn&apos;t available.
+        Times are in {tz.replace(/_/g, " ")}. Dashed shifts are drafts that staff can&apos;t see until you publish. <span className="hidden md:inline">Striped days are when someone isn&apos;t available.</span>
       </p>
 
       <ShiftPanel

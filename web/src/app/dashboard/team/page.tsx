@@ -16,7 +16,7 @@ export default function TeamPage() {
   return (
     <>
       <Topbar title="Team" subtitle={activeOrg?.name} />
-      <div className="flex-1 overflow-y-auto p-[22px]">
+      <div className="flex-1 overflow-y-auto p-[14px] md:p-[22px]">
         {activeOrg && dashboardKind(activeOrg) !== "staff" ? (
           <Suspense fallback={<FullPageSpinner />}>
             <TeamView org={activeOrg} locationId={activeLocId} />

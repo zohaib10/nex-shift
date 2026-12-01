@@ -43,7 +43,7 @@ export function UnavailableDates({ dates }: { dates: UnavailableDate[] }) {
       )}
 
       <form onSubmit={submit} className="flex flex-wrap items-center gap-[8px] p-[12px_17px] border-t border-brd">
-        <div className="w-[210px]"><DatePicker value={date} onChange={setDate} today={today} /></div>
+        <div className="w-full sm:w-[210px]"><DatePicker value={date} onChange={setDate} today={today} /></div>
         <input
           type="text"
           value={note}

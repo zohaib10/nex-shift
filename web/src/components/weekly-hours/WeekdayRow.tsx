@@ -30,14 +30,14 @@ export function WeekdayRow({
   const last = ranges[ranges.length - 1];
 
   return (
-    <div className={`flex flex-wrap items-start gap-x-[14px] gap-y-[8px] py-[11px] border-t border-brd first:border-none ${compact ? "px-0 flex-col" : "px-[17px]"}`}>
+    <div className={`flex flex-wrap items-start gap-x-[14px] gap-y-[8px] py-[11px] border-t border-brd first:border-none ${compact ? "px-0 flex-col" : "px-[14px] sm:px-[17px]"}`}>
       <div className={`flex items-center gap-[10px] h-[36px] ${compact ? "" : "w-[140px]"}`}>
         <Switch label={`${onLabel} on ${name}`} checked={available} onChange={(on) => onChange(on ? [{ start: "09:00", end: "17:00" }] : [])} />
         <span className={`text-[0.84rem] font-[600] ${available ? "text-tx" : "text-tx3"}`}>{name}</span>
         {compact && !available && <span className="text-[0.8rem] text-tx3">· {offLabel}</span>}
       </div>
       {(available || !compact) && (
-      <div className={`flex flex-col gap-[6px] ${compact ? "w-full" : "flex-1 min-w-[280px]"}`}>
+      <div className={`flex flex-col gap-[6px] ${compact ? "w-full" : "flex-1 min-w-[220px]"}`}>
         {available ? (
           <>
             {ranges.map((r, i) => (

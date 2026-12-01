@@ -33,13 +33,13 @@ export function LocationRow({
       )}
       {onEdit ? (
         <>
-          <span className="text-[0.62rem] shrink-0 text-tx3 group-hover:hidden">{count}</span>
+          <span className="text-[0.62rem] shrink-0 text-tx3 group-hover:hidden [@media(hover:none)]:hidden">{count}</span>
           <button
             type="button"
             aria-label={`Edit ${label}`}
             title="Edit location"
             onClick={(e) => { e.stopPropagation(); onEdit(); }}
-            className="hidden group-hover:flex shrink-0 items-center justify-center w-[16px] h-[16px] rounded-[4px] border-none bg-transparent cursor-pointer text-tx3 hover:text-acc"
+            className="hidden group-hover:flex [@media(hover:none)]:flex shrink-0 items-center justify-center w-[16px] h-[16px] rounded-[4px] border-none bg-transparent cursor-pointer text-tx3 hover:text-acc"
           >
             <Pencil className="w-[10px] h-[10px]" strokeWidth={2.5} />
           </button>
