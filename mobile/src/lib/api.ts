@@ -1,0 +1,42 @@
+import axios, { type AxiosError } from "axios";
+import { API_URL } from "./env";
+import { supabase } from "./supabase";
+
+/** The backend client. Same contract as web/src/lib/api.ts. */
+const api = axios.create({
+  baseURL: API_URL,
+  headers: { "Content-Type": "application/json" },
+  timeout: 15_000,
+});
+
+// Attach the Supabase access token. getSession() refreshes it if it's expired.
+api.interceptors.request.use(async (config) => {
+  const { data } = await supabase.auth.getSession();
+  const token = data.session?.access_token;
+  if (token) config.headers.Authorization = `Bearer ${token}`;
+  return config;
+});
+
+// 401: the session is gone or revoked. 403 EMAIL_NOT_VERIFIED: not verified yet.
+// Either way sign out locally; AuthContext sees it and shows the login screen.
+api.interceptors.response.use(
+  (res) => res,
+  async (error: AxiosError<{ code?: string }>) => {
+    const status = error.response?.status;
+    if (status === 401 || (status === 403 && error.response?.data?.code === "EMAIL_NOT_VERIFIED")) {
+      await supabase.auth.signOut({ scope: "local" });
+    }
+    return Promise.reject(error);
+  }
+);
+
+export type ApiError = AxiosError<{ message: string | string[] }>;
+
+/** The backend's message for a failed request, or `fallback`. */
+export function apiErrorMessage(err: ApiError | null | undefined, fallback: string): string {
+  if (err && !err.response) return "Can't reach the server. Check your connection.";
+  const msg = err?.response?.data?.message;
+  return Array.isArray(msg) ? msg[0] : msg || fallback;
+}
+
+export default api;

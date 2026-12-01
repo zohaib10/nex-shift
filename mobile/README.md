@@ -1,50 +1,33 @@
-# Welcome to your Expo app 👋
+# NexShift mobile
 
-This is an [Expo](https://expo.dev) project created with [`create-expo-app`](https://www.npmjs.com/package/create-expo-app).
+The iOS and Android app. Conventions: [CLAUDE.md](CLAUDE.md).
 
-## Get started
+## Run it locally
 
-1. Install dependencies
+1. Start the backend (`cd ../backend && npm run start:dev`, port 3001).
+2. Copy `.env.example` to `.env.local` and fill in the Supabase URL and anon key (the same as the web app's).
+3. `npm install`, then `npx expo start`:
+   - press `i` for the iOS Simulator (needs Xcode),
+   - press `a` for an Android emulator (needs Android Studio with an emulator created),
+   - or scan the QR code with **Expo Go** on your phone (same Wi-Fi as this computer).
 
-   ```bash
-   npm install
-   ```
+The app finds the backend on the machine running Metro, so the simulator, emulator and your phone all work without setting `EXPO_PUBLIC_API_URL`. Sign in with an account made on the web, or with Google (see below); with `EMAIL_TEST_MODE=true` verification codes are `123456`.
 
-2. Start the app
+## Google sign-in
 
-   ```bash
-   npx expo start
-   ```
+In the Supabase dashboard → Authentication → URL Configuration → **Redirect URLs**, add:
 
-In the output, you'll find options to open the app in a
+- `nexshift://auth/callback` (builds)
+- `exp://**` (Expo Go during development; its address includes your computer's IP, which changes)
 
-- [development build](https://docs.expo.dev/develop/development-builds/introduction/)
-- [Android emulator](https://docs.expo.dev/workflow/android-studio-emulator/)
-- [iOS simulator](https://docs.expo.dev/workflow/ios-simulator/)
-- [Expo Go](https://expo.dev/go), a limited sandbox for trying out app development with Expo
+Google must already be enabled as a provider (the web app uses it). Without these entries Supabase sends people to the web app's Site URL instead of back into the app.
 
-You can start developing by editing the files inside the **app** directory. This project uses [file-based routing](https://docs.expo.dev/router/introduction).
+## Build it
 
-## Get a fresh project
+Builds run on EAS (Expo's build service): `npm i -g eas-cli`, `eas login`, then once `eas init` to link the project.
 
-When you're ready, run:
+- `eas build --profile preview --platform android`: an APK to install directly.
+- `eas build --profile preview --platform ios`: an ad-hoc build for registered devices (`eas device:create`), or use production + TestFlight.
+- `eas build --profile production --platform all`, then `eas submit`: store builds for TestFlight / Play.
 
-```bash
-npm run reset-project
-```
-
-This command will move the starter code to the **app-example** directory and create a blank **app** directory where you can start developing.
-
-## Learn more
-
-To learn more about developing your project with Expo, look at the following resources:
-
-- [Expo documentation](https://docs.expo.dev/): Learn fundamentals, or go into advanced topics with our [guides](https://docs.expo.dev/guides).
-- [Learn Expo tutorial](https://docs.expo.dev/tutorial/introduction/): Follow a step-by-step tutorial where you'll create a project that runs on Android, iOS, and the web.
-
-## Join the community
-
-Join our community of developers creating universal apps.
-
-- [Expo on GitHub](https://github.com/expo/expo): View our open source platform and contribute.
-- [Discord community](https://chat.expo.dev): Chat with Expo users and ask questions.
+Before the first preview or production build: deploy the backend somewhere public and set `EXPO_PUBLIC_API_URL` / `EXPO_PUBLIC_WEB_URL` in `eas.json`, add the Supabase values as EAS environment variables (`eas env:create`), and change `com.nexshift.app` in `app.json` to a bundle id you own. iOS needs an Apple Developer account; Play needs a Google Play Console account.
