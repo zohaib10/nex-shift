@@ -11,9 +11,14 @@ import { OnShiftNowCard } from "@/features/schedule/components/OnShiftNowCard";
 import { useShifts } from "@/features/schedule/hooks/useShifts";
 import { useNow } from "@/features/schedule/hooks/useNow";
 import { paddedWeekRange, shiftStats } from "@/features/schedule/utils/stats";
-import { locationTimeZone } from "@/features/schedule/utils/time";
+import { browserTimeZone, locationTimeZone } from "@/features/schedule/utils/time";
 import { useDashboardCards } from "@/features/settings/hooks/usePreferences";
-import { DASHBOARD_CARD_INFO } from "@/lib/preferences";
+import { DASHBOARD_CARD_INFO, type DashboardCard } from "@/lib/preferences";
+import { SetAvailabilityPrompt } from "@/features/availability/components/SetAvailabilityPrompt";
+import { LocationHoursPrompt } from "@/features/locations/components/LocationHoursPrompt";
+import { coverageGaps } from "@/features/locations/utils/coverage";
+import { PositionsPrompt } from "@/features/team/components/PositionsPrompt";
+import { formatHours } from "@/features/schedule/utils/time";
 import { HiddenCardNotice } from "./HiddenCardNotice";
 import type { SessionUser } from "../../types";
 import { Topbar } from "../Topbar";
@@ -36,20 +41,42 @@ export function ManagerDashboard({ user }: { user: SessionUser | null }) {
   const { data: shifts = [], isLoading: shiftsLoading } = useShifts(activeOrg?.id ?? null, paddedWeekRange(now), activeLocId, 60_000);
   const tzOf = (id: string) => locationTimeZone(locations.find((l) => l.id === id));
   const stats = shiftStats(shifts, tzOf, now);
+  const coverage = coverageGaps(activeLocId ? locations.filter((l) => l.id === activeLocId) : locations, shifts, now);
+  const coverageDelta =
+    coverage.withHours === 0
+      ? "No opening hours set"
+      : [
+          coverage.gaps.length ? `${formatHours(coverage.hours)} unstaffed this week` : "Fully staffed this week",
+          coverage.withoutHours ? `${coverage.withoutHours} without hours` : "",
+        ]
+          .filter(Boolean)
+          .join(" · ");
+  const admin = isOrgAdmin(activeOrg?.role);
   // Under "All Locations", each shift is labelled with its location.
   const locationName = activeLocId ? undefined : (id: string) => locations.find((l) => l.id === id)?.name;
   const cards = useDashboardCards();
-  const [justHid, setJustHid] = React.useState(false);
+  // The card just hidden, for the "hidden · Undo" notice shown where it was.
+  const [justHid, setJustHid] = React.useState<DashboardCard | null>(null);
+  const hide = (card: DashboardCard) => { cards.setHidden(card, true); setJustHid(card); };
+  const hiddenNotice = (card: DashboardCard) =>
+    justHid === card && (
+      <HiddenCardNotice
+        label={DASHBOARD_CARD_INFO[card].label}
+        onUndo={() => { cards.setHidden(card, false); setJustHid(null); }}
+        onDismiss={() => setJustHid(null)}
+      />
+    );
   const showInvites = managesSelection && cards.ready && !cards.isHidden("teamInvites");
+  // With no Team Invites below, Today's Schedule and On Shift Now take the rest of the page.
+  // Waits for preferences so the cards don't stretch and then snap back.
+  const fillCards = cards.ready && !showInvites;
 
   const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
-  const dateStr = new Date().toLocaleDateString("en-US", {
-    weekday: "long",
-    month: "long",
-    day: "numeric",
-    year: "numeric",
-  });
+  // "Today" is the selected location's day, matching the shifts listed under it.
+  const headerTz = activeLocId ? tzOf(activeLocId) : browserTimeZone();
+  const dateStr = now.toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric", year: "numeric", timeZone: headerTz });
+  const scheduleDate = now.toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric", timeZone: headerTz });
 
   return (
     <>
@@ -63,8 +90,20 @@ export function ManagerDashboard({ user }: { user: SessionUser | null }) {
         </Link>
       </Topbar>
 
-      <div className="flex-1 overflow-y-auto p-[22px]">
+      <div className={`flex-1 overflow-y-auto p-[22px] ${fillCards ? "flex flex-col" : ""}`}>
         <Greeting firstName={user?.firstName} details={`${dateStr} · ${selectedLocName} · ${activeOrg?.name ?? ""}`} />
+        {/* Owners run the org rather than work shifts, so they aren't nudged. */}
+        {activeOrg?.role !== "owner" && cards.ready && !cards.isHidden("availabilityReminder") && <SetAvailabilityPrompt onDismiss={() => hide("availabilityReminder")} />}
+        {hiddenNotice("availabilityReminder")}
+        {/* Setup an admin should finish: hours for coverage gaps, positions for matching people to shifts. */}
+        {admin && activeOrg && cards.ready && !cards.isHidden("locationHoursReminder") && (
+          <LocationHoursPrompt org={activeOrg} locationId={activeLocId} onDismiss={() => hide("locationHoursReminder")} />
+        )}
+        {hiddenNotice("locationHoursReminder")}
+        {admin && activeOrg && cards.ready && !cards.isHidden("positionsReminder") && (
+          <PositionsPrompt orgId={activeOrg.id} locationId={activeLocId} onDismiss={() => hide("positionsReminder")} />
+        )}
+        {hiddenNotice("positionsReminder")}
 
         <div className="grid grid-cols-4 gap-[11px] mb-[18px]" style={{ animation: "up 0.5s 0.04s both" }}>
           <StatCard
@@ -90,17 +129,28 @@ export function ManagerDashboard({ user }: { user: SessionUser | null }) {
             }
             dimClass="bg-blu-bg"
           />
-          <StatCard icon={AlertTriangle} iconClass="text-[#FF4D4D]" label="Coverage Gaps" value="0" delta="Nothing to flag" dimClass="bg-[rgba(255,77,77,0.1)]" />
+          <StatCard
+            icon={AlertTriangle}
+            iconClass="text-[#FF4D4D]"
+            label="Coverage Gaps"
+            value={coverage.withHours === 0 ? "—" : String(coverage.gaps.length)}
+            delta={coverageDelta}
+            dimClass="bg-[rgba(255,77,77,0.1)]"
+          />
         </div>
 
-        <div className="grid grid-cols-[1fr_280px] gap-[14px] mb-[14px]" style={{ animation: "up 0.5s 0.08s both" }}>
+        <div
+          className={`grid grid-cols-[1fr_280px] gap-[14px] ${fillCards ? "flex-1 min-h-[360px]" : "mb-[14px]"}`}
+          style={{ animation: "up 0.5s 0.08s both" }}
+        >
           <TodayScheduleCard
             shifts={stats.todaySchedule}
             isLoading={shiftsLoading}
             tzOf={tzOf}
             locationLabel={selectedLocName}
             locationName={locationName}
-            expanded={!showInvites}
+            dateLabel={scheduleDate}
+            fill={fillCards}
             now={now}
           />
           <OnShiftNowCard
@@ -108,16 +158,11 @@ export function ManagerDashboard({ user }: { user: SessionUser | null }) {
             tzOf={tzOf}
             locationLabel={selectedLocName}
             locationName={locationName}
+            fill={fillCards}
           />
         </div>
 
-        {justHid && (
-          <HiddenCardNotice
-            label={DASHBOARD_CARD_INFO.teamInvites.label}
-            onUndo={() => { cards.setHidden("teamInvites", false); setJustHid(false); }}
-            onDismiss={() => setJustHid(false)}
-          />
-        )}
+        {justHid === "teamInvites" && <div className={fillCards ? "mt-[14px]" : ""}>{hiddenNotice("teamInvites")}</div>}
 
         {showInvites && (
           <TeamInvitesCard
@@ -125,9 +170,9 @@ export function ManagerDashboard({ user }: { user: SessionUser | null }) {
             locationId={activeLocId}
             locationName={selectedLocName}
             locations={managed}
-            canInviteAnyRole={isOrgAdmin(activeOrg?.role)}
+            canInviteAnyRole={admin}
             allLocationIds={locations.map((l) => l.id)}
-            onHide={() => { cards.setHidden("teamInvites", true); setJustHid(true); }}
+            onHide={() => hide("teamInvites")}
           />
         )}
       </div>

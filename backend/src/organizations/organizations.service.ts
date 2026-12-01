@@ -1,5 +1,6 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
 import { seedPositions } from '../positions/default-positions';
+import { LOCATION_FIELDS } from '../locations/location-fields';
 import { resolveTimezone } from '../locations/timezones';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreateOrgDto } from './dto/create-org.dto';
@@ -147,7 +148,7 @@ export class OrganizationsService {
               id: true,
               name: true,
               locations: {
-                select: { id: true, name: true, timezone: true },
+                select: LOCATION_FIELDS,
                 orderBy: { createdAt: 'asc' },
               },
             },

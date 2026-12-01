@@ -1,6 +1,6 @@
 import { Plus } from "lucide-react";
 import type { DayAvailability } from "@/features/availability/utils/check";
-import { formatWindows } from "@/features/availability/utils/minutes";
+import { formatWindows } from "@/lib/weekly-hours/minutes";
 import type { Shift } from "../hooks/useShifts";
 import { ShiftChip } from "./ShiftChip";
 

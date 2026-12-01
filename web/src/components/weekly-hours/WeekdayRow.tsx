@@ -1,32 +1,43 @@
 import { Plus } from "lucide-react";
 import { Switch } from "@/components/ui/Switch";
-import type { DraftRange } from "../utils/draft";
+import type { DraftRange } from "@/lib/weekly-hours/draft";
 import { TimeRangeRow } from "./TimeRangeRow";
 
 const MAX_RANGES = 3;
 
-/** One weekday: available or not, and the hours if so. */
+/** One weekday: on or off, and the hours if on. For availability and opening hours. */
 export function WeekdayRow({
   name,
   ranges,
   error,
   onChange,
+  onLabel = "Available",
+  offLabel = "Not available",
+  compact = false,
 }: {
   name: string;
   ranges: DraftRange[];
   error: string | null;
   onChange: (ranges: DraftRange[]) => void;
+  /** "Available" / "Open", for the switch's accessible label. */
+  onLabel?: string;
+  /** Shown for an off day: "Not available", "Closed". */
+  offLabel?: string;
+  /** Narrower layout for side panels: day name above its hours. */
+  compact?: boolean;
 }) {
   const available = ranges.length > 0;
   const last = ranges[ranges.length - 1];
 
   return (
-    <div className="flex flex-wrap items-start gap-x-[14px] gap-y-[8px] px-[17px] py-[11px] border-t border-brd first:border-none">
-      <div className="flex items-center gap-[10px] w-[140px] h-[36px]">
-        <Switch label={`Available on ${name}`} checked={available} onChange={(on) => onChange(on ? [{ start: "09:00", end: "17:00" }] : [])} />
+    <div className={`flex flex-wrap items-start gap-x-[14px] gap-y-[8px] py-[11px] border-t border-brd first:border-none ${compact ? "px-0 flex-col" : "px-[17px]"}`}>
+      <div className={`flex items-center gap-[10px] h-[36px] ${compact ? "" : "w-[140px]"}`}>
+        <Switch label={`${onLabel} on ${name}`} checked={available} onChange={(on) => onChange(on ? [{ start: "09:00", end: "17:00" }] : [])} />
         <span className={`text-[0.84rem] font-[600] ${available ? "text-tx" : "text-tx3"}`}>{name}</span>
+        {compact && !available && <span className="text-[0.8rem] text-tx3">· {offLabel}</span>}
       </div>
-      <div className="flex-1 min-w-[280px] flex flex-col gap-[6px]">
+      {(available || !compact) && (
+      <div className={`flex flex-col gap-[6px] ${compact ? "w-full" : "flex-1 min-w-[280px]"}`}>
         {available ? (
           <>
             {ranges.map((r, i) => (
@@ -50,9 +61,10 @@ export function WeekdayRow({
             {error && <p className="text-[0.72rem] text-red-500">{error}</p>}
           </>
         ) : (
-          <span className="text-[0.8rem] text-tx3 leading-[36px]">Not available</span>
+          <span className="text-[0.8rem] text-tx3 leading-[36px]">{offLabel}</span>
         )}
       </div>
+      )}
     </div>
   );
 }

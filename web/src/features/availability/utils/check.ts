@@ -1,6 +1,6 @@
 import { addDays, dateKeyIn, dayLabel, timeIn, type DateKey } from "@/features/schedule/utils/time";
 import type { Availability, AvailabilityWindow, UnavailableDate } from "../hooks/useAvailability";
-import { MINUTES_PER_DAY, WEEKDAY_NAMES, formatWindows, timeToMinutes } from "./minutes";
+import { MINUTES_PER_DAY, WEEKDAY_NAMES, formatWindows, timeToMinutes } from "@/lib/weekly-hours/minutes";
 
 /** 0 = Monday … 6 = Sunday, for a calendar day. */
 export function weekdayOf(day: DateKey): number {

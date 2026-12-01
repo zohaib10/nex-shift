@@ -8,6 +8,7 @@ export function OnShiftNowCard({
   tzOf,
   locationLabel,
   locationName,
+  fill = false,
 }: {
   shifts: Shift[];
   tzOf: (locationId: string) => string;
@@ -15,10 +16,12 @@ export function OnShiftNowCard({
   locationLabel: string;
   /** Set when showing every location, to name each shift's. */
   locationName?: (locationId: string) => string | undefined;
+  /** Fill the height it's given, scrolling inside (the dashboard with Team Invites hidden). */
+  fill?: boolean;
 }) {
   return (
-    <div className="bg-surf border border-brd rounded-[14px] overflow-hidden flex flex-col">
-      <div className="flex justify-between items-center p-[13px_17px] border-b border-brd">
+    <div className={`bg-surf border border-brd rounded-[14px] overflow-hidden flex flex-col ${fill ? "h-full min-h-0" : ""}`}>
+      <div className="flex justify-between items-center p-[13px_17px] border-b border-brd shrink-0">
         <div>
           <div className="text-[0.84rem] font-[600] tracking-[-0.02em] text-tx">On Shift Now</div>
           <div className="text-[0.68rem] text-tx2 mt-[1px] flex items-center gap-[5px]">
@@ -28,7 +31,7 @@ export function OnShiftNowCard({
         {shifts.length > 0 && <span className="text-[0.72rem] text-tx3 tabular-nums">{shifts.length}</span>}
       </div>
       {shifts.length > 0 ? (
-        <div className="overflow-y-auto max-h-[340px]">
+        <div className={`overflow-y-auto ${fill ? "flex-1 min-h-0" : "max-h-[340px]"}`}>
           {shifts.map((s) => (
             <ShiftListItem
               key={s.id}

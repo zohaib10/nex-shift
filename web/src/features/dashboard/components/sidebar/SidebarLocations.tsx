@@ -2,15 +2,19 @@
 
 import * as React from "react";
 import { Plus } from "lucide-react";
-import { useOrg } from "@/context/OrgContext";
+import { useOrg, type OrgLocation } from "@/context/OrgContext";
 import { isOrgAdmin } from "@/lib/roles";
 import { LocationRow } from "./LocationRow";
-import { AddLocationPanel } from "./AddLocationPanel";
+import { LocationPanel } from "@/features/locations/components/LocationPanel";
+import { LocationHoursPanel } from "@/features/locations/components/LocationHoursPanel";
 
-/** The location picker in the sidebar, plus "Add location" for admins. */
+/** The location picker in the sidebar, plus adding and editing locations for admins. */
 export function SidebarLocations() {
-  const { activeOrg, activeLocId, setActiveLocId, addLocationToOrg, showAllLocations } = useOrg();
+  const { activeOrg, activeLocId, setActiveLocId, addLocationToOrg, updateLocationInOrg, showAllLocations } = useOrg();
   const [panelOpen, setPanelOpen] = React.useState(false);
+  const [editing, setEditing] = React.useState<OrgLocation | null>(null);
+  const [hoursForId, setHoursForId] = React.useState<string | null>(null);
+  const isAdmin = isOrgAdmin(activeOrg?.role);
   const orgId = activeOrg?.id ?? null;
   const locations = activeOrg?.locations ?? [];
 
@@ -36,13 +40,15 @@ export function SidebarLocations() {
             count={0}
             active={active}
             onClick={() => setActiveLocId(active && showAllLocations ? null : loc.id)}
+            onEdit={isAdmin ? () => { setEditing(loc); setPanelOpen(true); } : undefined}
+            needsAddress={isAdmin && !loc.timezone}
           />
         );
       })}
 
-      {isOrgAdmin(activeOrg?.role) && (
+      {isAdmin && (
         <button
-          onClick={() => setPanelOpen(true)}
+          onClick={() => { setEditing(null); setPanelOpen(true); }}
           className="flex items-center gap-[6px] px-[9px] py-[5px] rounded-[7px] w-full text-left mt-[3px] border-none bg-transparent cursor-pointer transition-all duration-150 group hover:bg-surf2"
         >
           <Plus className="w-[11px] h-[11px] shrink-0 text-tx3 group-hover:text-acc transition-colors duration-150" strokeWidth={2.5} />
@@ -50,11 +56,23 @@ export function SidebarLocations() {
         </button>
       )}
 
-      <AddLocationPanel
+      <LocationPanel
         open={panelOpen}
         onClose={() => setPanelOpen(false)}
-        onSaved={(loc) => { if (orgId) addLocationToOrg(orgId, { ...loc, role: "manager" }); }}
+        onSaved={(loc) => {
+          if (!orgId) return;
+          if (editing) updateLocationInOrg(orgId, loc);
+          else addLocationToOrg(orgId, { ...loc, role: "manager" });
+        }}
         orgId={orgId}
+        location={editing}
+        onEditHours={editing ? () => { setPanelOpen(false); setHoursForId(editing.id); } : undefined}
+      />
+      <LocationHoursPanel
+        open={!!hoursForId}
+        onClose={() => setHoursForId(null)}
+        orgId={orgId}
+        location={locations.find((l) => l.id === hoursForId)}
       />
     </div>
   );

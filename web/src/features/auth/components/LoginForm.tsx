@@ -16,6 +16,7 @@ import { ShowPasswordButton } from "./ShowPasswordButton";
 import { ErrorBanner } from "./ErrorBanner";
 import { OrDivider } from "./OrDivider";
 import { GoogleButton } from "./GoogleButton";
+import { usePendingInvite } from "@/features/invites/hooks/usePendingInvite";
 
 const BAD_LOGIN = "Incorrect email or password. Please try again.";
 
@@ -24,8 +25,14 @@ export function LoginForm() {
   const [showPw, setShowPw] = React.useState(false);
   const [remember, setRemember] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
-  const { register, handleSubmit, formState: { errors } } = useForm<LoginPayload>({ mode: "onSubmit" });
+  const { register, handleSubmit, getValues, setValue, formState: { errors } } = useForm<LoginPayload>({ mode: "onSubmit" });
   const { mutate: loginUser, isPending } = useLogin();
+
+  // Arriving from an invite: fill in the email it was sent to, unless they've started typing.
+  const invite = usePendingInvite();
+  React.useEffect(() => {
+    if (invite?.email && !getValues("email")) setValue("email", invite.email);
+  }, [invite?.email, getValues, setValue]);
 
   function onSubmit(data: LoginPayload) {
     setError(null);
@@ -50,7 +57,9 @@ export function LoginForm() {
   return (
     <form onSubmit={handleSubmit(onSubmit)} noValidate className="w-full max-w-[400px] animate-up">
       <Heading as="h1" variant="card" className="!text-[1.55rem] !mb-[5px]">Welcome back</Heading>
-      <Text variant="default" className="!mb-[24px] !font-light">Log in to your NexShift account.</Text>
+      <Text variant="default" className="!mb-[24px] !font-light">
+        {invite ? <>Log in to join <strong className="text-tx font-[600]">{invite.org.name}</strong>.</> : "Log in to your NexShift account."}
+      </Text>
 
       <ErrorBanner message={error} />
 

@@ -7,14 +7,17 @@ export function PositionPicker({
   positions,
   selected,
   onToggle,
+  label = "Positions",
 }: {
   positions: Position[];
   selected: string[];
   onToggle: (positionId: string) => void;
+  /** Heading above the chips; null when the surrounding UI already says it. */
+  label?: string | null;
 }) {
   return (
     <div>
-      <div className="block text-[0.78rem] font-[500] text-tx2 mb-[6px]">Positions</div>
+      {label && <div className="block text-[0.78rem] font-[500] text-tx2 mb-[6px]">{label}</div>}
       {positions.length === 0 ? (
         <p className="text-[0.72rem] text-tx3">Add positions in the Positions card on the Team page first.</p>
       ) : (

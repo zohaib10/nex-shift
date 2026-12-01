@@ -2,12 +2,10 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { AxiosError } from "axios";
 import api from "@/lib/api";
 
+import type { WeeklyWindow } from "@/lib/weekly-hours/draft";
+
 /** weekday: 0 = Monday … 6 = Sunday. Minutes from midnight; endMinute may be 1440. */
-export interface AvailabilityWindow {
-  weekday: number;
-  startMinute: number;
-  endMinute: number;
-}
+export type AvailabilityWindow = WeeklyWindow;
 
 export interface UnavailableDate {
   id: string;
@@ -25,11 +23,18 @@ export interface Availability {
 
 type ApiError = AxiosError<{ message: string | string[] }>;
 
-export function useMyAvailability() {
+export function useMyAvailability({ enabled = true }: { enabled?: boolean } = {}) {
   return useQuery<Availability, ApiError>({
     queryKey: ["availability", "me"],
     queryFn: async () => (await api.get("/availability")).data,
+    enabled,
   });
+}
+
+/** True once we know they've never saved availability. False while loading, so nothing flashes in. */
+export function useNeedsAvailability({ enabled = true }: { enabled?: boolean } = {}): boolean {
+  const { data } = useMyAvailability({ enabled });
+  return !!data && !data.isSet;
 }
 
 /** Managers' views of availability go stale when anyone edits theirs. */

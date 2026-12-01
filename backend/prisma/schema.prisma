@@ -105,8 +105,25 @@ model Location {
   members   LocationMember[]
   requests  MemberRequest[]
   shifts    Shift[]
+  hours     LocationHours[]
 
   @@map("locations")
+}
+
+// When a location is open each week, in its timezone. Coverage gaps are open
+// time with nobody on a published shift. No rows = not set yet; a day with
+// no rows (once set) = closed. Same shape as AvailabilityWindow.
+model LocationHours {
+  id          String   @id @default(uuid())
+  locationId  String   @map("location_id")
+  location    Location @relation(fields: [locationId], references: [id], onDelete: Cascade)
+  weekday     Int      // 0 = Monday … 6 = Sunday
+  startMinute Int      @map("start_minute")
+  endMinute   Int      @map("end_minute") // may be 1440 (midnight)
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  @@index([locationId])
+  @@map("location_hours")
 }
 
 model OrgMember {

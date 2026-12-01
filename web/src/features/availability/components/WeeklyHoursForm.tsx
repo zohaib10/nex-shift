@@ -4,9 +4,9 @@ import * as React from "react";
 import { Copy, Loader2 } from "lucide-react";
 import { apiErrorMessage } from "@/features/team/hooks/useTeam";
 import { useSetWeeklyAvailability, type Availability } from "../hooks/useAvailability";
-import { DEFAULT_WEEK, dayError, toDraft, toWindows, type DraftWeek } from "../utils/draft";
-import { WEEKDAY_NAMES } from "../utils/minutes";
-import { WeekdayRow } from "./WeekdayRow";
+import { DEFAULT_WEEK, dayError, toDraft, toWindows, type DraftWeek } from "@/lib/weekly-hours/draft";
+import { WEEKDAY_NAMES } from "@/lib/weekly-hours/minutes";
+import { WeekdayRow } from "@/components/weekly-hours/WeekdayRow";
 
 /** Edit the weekly hours someone can work. Starts from what's saved (or Mon–Fri 9–5). */
 export function WeeklyHoursForm({ availability }: { availability: Availability }) {

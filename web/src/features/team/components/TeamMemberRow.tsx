@@ -3,6 +3,7 @@ import type { TeamMember } from "@/features/team/hooks/useTeam";
 import { LOCATION_ROLE_LABEL, isOrgAdmin } from "@/lib/roles";
 import { PositionChip } from "@/features/positions/components/PositionChip";
 import { RolePill } from "./RolePill";
+import { needsPosition } from "../utils/positions";
 
 export function TeamMemberRow({ member: m, onEdit }: { member: TeamMember; onEdit: () => void }) {
   const name = `${m.firstName} ${m.lastName}`.trim() || m.email;
@@ -23,6 +24,11 @@ export function TeamMemberRow({ member: m, onEdit }: { member: TeamMember; onEdi
           <span className="text-[0.84rem] font-[600] text-tx truncate">{name}</span>
           <RolePill member={m} />
           {m.positions.map((p) => <PositionChip key={p.id} position={p} />)}
+          {needsPosition(m) && (
+            <span className="text-[0.66rem] font-[600] px-[7px] py-[2px] rounded-[5px] whitespace-nowrap text-[#FFB000] bg-[rgba(255,176,0,0.12)]">
+              No position
+            </span>
+          )}
         </div>
         <div className="text-[0.72rem] text-tx3 truncate">{m.email} · {where}</div>
       </div>

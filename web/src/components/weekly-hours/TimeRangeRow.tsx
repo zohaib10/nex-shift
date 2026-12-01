@@ -1,6 +1,6 @@
 import { X } from "lucide-react";
 import { TimePicker } from "@/components/ui/TimePicker";
-import type { DraftRange } from "../utils/draft";
+import type { DraftRange } from "@/lib/weekly-hours/draft";
 
 export function TimeRangeRow({
   range,

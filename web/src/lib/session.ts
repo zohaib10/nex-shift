@@ -48,10 +48,13 @@ export function clearPendingInvite() {
   try { localStorage.removeItem(PENDING_INVITE_KEY); } catch {}
 }
 
+export function pendingInviteToken(): string | null {
+  try { return localStorage.getItem(PENDING_INVITE_KEY); } catch { return null; }
+}
+
 /** Where to go after logging in: back to a pending invite, else the dashboard. */
 export function postLoginPath(): string {
-  let token: string | null = null;
-  try { token = localStorage.getItem(PENDING_INVITE_KEY); } catch {}
+  const token = pendingInviteToken();
   return token ? `/invite?token=${encodeURIComponent(token)}` : "/dashboard";
 }
 

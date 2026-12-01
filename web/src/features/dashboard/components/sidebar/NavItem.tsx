@@ -5,12 +5,15 @@ export function NavItem({
   icon: Icon,
   active,
   onClick,
+  dot,
 }: {
   label: string;
   icon: React.ElementType;
   active: boolean;
   /** Omitted for pages that don't exist yet. */
   onClick?: () => void;
+  /** A dot for something waiting there, e.g. availability not set yet. */
+  dot?: string;
 }) {
   return (
     <div
@@ -26,6 +29,7 @@ export function NavItem({
       <span className={`text-[0.81rem] flex-1 ${active ? "font-[600] text-tx" : "font-[500] text-tx2"}`}>
         {label}
       </span>
+      {dot && <span title={dot} aria-label={dot} className="w-[6px] h-[6px] rounded-full bg-acc shrink-0" />}
     </div>
   );
 }

@@ -3,14 +3,21 @@
 import React, { createContext, useContext, useEffect, useState, useCallback } from "react";
 import api from "@/lib/api";
 import { isOrgAdmin, type LocationRole, type OrgRole } from "@/lib/roles";
+import type { WeeklyWindow } from "@/lib/weekly-hours/draft";
 
 export interface OrgLocation {
   id: string;
   name: string;
   /** The user's role here. Admins and owners are managers everywhere. */
   role: LocationRole;
-  /** IANA timezone; shifts here are shown in it. Missing on older locations. */
+  /** IANA timezone; shifts here are shown in it. Missing on older locations without an address. */
   timezone?: string | null;
+  address?: string | null;
+  city?: string | null;
+  state?: string | null;
+  zip?: string | null;
+  /** Weekly opening hours in its timezone. Empty = not set yet. */
+  hours?: WeeklyWindow[];
 }
 
 export interface UserOrg {
@@ -29,6 +36,8 @@ interface OrgContextValue {
   setActiveLocId: (id: string | null) => void;
   addOrg: (org: UserOrg) => void;
   addLocationToOrg: (orgId: string, loc: OrgLocation) => void;
+  /** After an edit: replaces the location's fields, keeping the user's role there. */
+  updateLocationInOrg: (orgId: string, loc: Omit<OrgLocation, "role">) => void;
   isLoading: boolean;
   /** False when the user belongs to only one location (and isn't an admin). */
   showAllLocations: boolean;
@@ -80,6 +89,16 @@ export function OrgProvider({ children }: { children: React.ReactNode }) {
     );
   }, []);
 
+  const updateLocationInOrg = useCallback((orgId: string, loc: Omit<OrgLocation, "role">) => {
+    setOrgs((prev) =>
+      prev.map((o) =>
+        o.id === orgId
+          ? { ...o, locations: o.locations.map((l) => (l.id === loc.id ? { ...l, ...loc } : l)) }
+          : o
+      )
+    );
+  }, []);
+
   const activeOrg = orgs.find((o) => o.id === activeOrgId) ?? null;
 
   // Staff or managers at a single location have no "All Locations" view:
@@ -101,6 +120,7 @@ export function OrgProvider({ children }: { children: React.ReactNode }) {
         setActiveLocId,
         addOrg,
         addLocationToOrg,
+        updateLocationInOrg,
         isLoading,
         showAllLocations,
       }}

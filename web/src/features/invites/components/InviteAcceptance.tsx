@@ -6,6 +6,7 @@ import { PublicHeader } from "@/components/PublicHeader";
 import { Heading } from "@/components/ui/Heading";
 import { Text } from "@/components/ui/Text";
 import { useInviteDetails, useAcceptInvite } from "@/features/invites/hooks/useInvite";
+import { useNeedsAvailability } from "@/features/availability/hooks/useAvailability";
 import {
   Loader2,
   MapPin,
@@ -31,6 +32,8 @@ export function InviteAcceptance() {
   const { mutate: acceptInvite, isPending: isAccepting } = useAcceptInvite();
   const [acceptError, setAcceptError] = React.useState<string | null>(null);
   const [view, setView] = React.useState<View>("loading");
+  // Once they've joined, the first thing worth doing is telling managers when they can work.
+  const needsAvailability = useNeedsAvailability({ enabled: view === "success" });
 
   // Derive view from invite data
   React.useEffect(() => {
@@ -177,15 +180,37 @@ export function InviteAcceptance() {
             You&apos;ve joined <strong className="text-tx">{invite?.locations?.map((l) => l.name).join(", ")}</strong> at{" "}
             <strong className="text-tx">{invite?.org?.name}</strong>.
           </Text>
-          <Text variant="default" className="!font-light !mb-[28px] leading-[1.65]">
-            You can now view your schedule and manage shifts from your dashboard.
-          </Text>
-          <button
-            onClick={() => router.push("/dashboard")}
-            className="w-full py-[12px] rounded-[10px] bg-acc text-[#07090E] text-[0.95rem] font-[600] transition-all duration-200 hover:opacity-85 flex justify-center items-center gap-[6px] h-[48px]"
-          >
-            Go to dashboard <ArrowRight className="w-[16px] h-[16px]" strokeWidth={2.5} />
-          </button>
+          {needsAvailability ? (
+            <>
+              <Text variant="default" className="!font-light !mb-[28px] leading-[1.65]">
+                Next, set the hours you can work so you&apos;re only scheduled when you&apos;re free.
+              </Text>
+              <button
+                onClick={() => router.push("/dashboard/availability")}
+                className="w-full py-[12px] rounded-[10px] bg-acc text-[#07090E] text-[0.95rem] font-[600] transition-all duration-200 hover:opacity-85 flex justify-center items-center gap-[6px] h-[48px]"
+              >
+                Set your availability <ArrowRight className="w-[16px] h-[16px]" strokeWidth={2.5} />
+              </button>
+              <button
+                onClick={() => router.push("/dashboard")}
+                className="w-full mt-[10px] py-[10px] rounded-[10px] bg-transparent border-none text-tx2 text-[0.85rem] font-[500] cursor-pointer hover:text-tx transition-colors"
+              >
+                I&apos;ll do it later
+              </button>
+            </>
+          ) : (
+            <>
+              <Text variant="default" className="!font-light !mb-[28px] leading-[1.65]">
+                You can now view your schedule and manage shifts from your dashboard.
+              </Text>
+              <button
+                onClick={() => router.push("/dashboard")}
+                className="w-full py-[12px] rounded-[10px] bg-acc text-[#07090E] text-[0.95rem] font-[600] transition-all duration-200 hover:opacity-85 flex justify-center items-center gap-[6px] h-[48px]"
+              >
+                Go to dashboard <ArrowRight className="w-[16px] h-[16px]" strokeWidth={2.5} />
+              </button>
+            </>
+          )}
         </div>
       </main>
     );

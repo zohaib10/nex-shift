@@ -8,7 +8,8 @@ import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { AddUnavailableDateDto } from './dto/add-unavailable-date.dto';
 import { SetWeeklyAvailabilityDto } from './dto/set-weekly-availability.dto';
-import { MAX_DATE_DAYS_AHEAD, MAX_WINDOWS_PER_DAY } from './limits';
+import { MAX_DATE_DAYS_AHEAD } from './limits';
+import { assertValidWeek } from '../common/weekly-windows';
 import { conflictsWithAvailability } from './availability-check';
 import { addDays, dateKeyIn } from '../common/zoned-time';
 
@@ -55,31 +56,7 @@ export class AvailabilityService {
   }
 
   async setWeekly(userId: string, dto: SetWeeklyAvailabilityDto) {
-    const byDay = new Map<
-      number,
-      { startMinute: number; endMinute: number }[]
-    >();
-    for (const w of dto.windows) {
-      if (w.endMinute <= w.startMinute) {
-        throw new BadRequestException(
-          'Each time range must end after it starts',
-        );
-      }
-      byDay.set(w.weekday, [...(byDay.get(w.weekday) ?? []), w]);
-    }
-    for (const ranges of byDay.values()) {
-      if (ranges.length > MAX_WINDOWS_PER_DAY) {
-        throw new BadRequestException(
-          `At most ${MAX_WINDOWS_PER_DAY} time ranges per day`,
-        );
-      }
-      const sorted = [...ranges].sort((a, b) => a.startMinute - b.startMinute);
-      for (let i = 1; i < sorted.length; i++) {
-        if (sorted[i].startMinute < sorted[i - 1].endMinute) {
-          throw new BadRequestException("Time ranges on a day can't overlap");
-        }
-      }
-    }
+    assertValidWeek(dto.windows);
 
     await this.prisma.$transaction([
       this.prisma.availabilityWindow.deleteMany({ where: { userId } }),

@@ -1,5 +1,15 @@
-import type { AvailabilityWindow } from "../hooks/useAvailability";
 import { MINUTES_PER_DAY, minutesToTime, timeToMinutes } from "./minutes";
+
+/**
+ * Editing a week of time ranges: someone's availability, a location's opening
+ * hours. Minutes from midnight, in the location's local time.
+ * weekday: 0 = Monday … 6 = Sunday; endMinute may be 1440 (midnight).
+ */
+export interface WeeklyWindow {
+  weekday: number;
+  startMinute: number;
+  endMinute: number;
+}
 
 /** A time range being edited. "00:00" as an end means midnight (end of day). */
 export interface DraftRange {
@@ -7,15 +17,15 @@ export interface DraftRange {
   end: string;
 }
 
-/** Seven days, Monday first. An empty day = not available. */
+/** Seven days, Monday first. An empty day = not available / closed. */
 export type DraftWeek = DraftRange[][];
 
-/** Before anyone has set availability, suggest Mon–Fri 9–5. */
+/** Suggested until something is saved: Mon–Fri 9–5. */
 export const DEFAULT_WEEK: DraftWeek = Array.from({ length: 7 }, (_, i) => (i < 5 ? [{ start: "09:00", end: "17:00" }] : []));
 
 const endMinutes = (end: string) => (end === "00:00" ? MINUTES_PER_DAY : timeToMinutes(end));
 
-export function toDraft(windows: AvailabilityWindow[]): DraftWeek {
+export function toDraft(windows: WeeklyWindow[]): DraftWeek {
   return Array.from({ length: 7 }, (_, day) =>
     windows
       .filter((w) => w.weekday === day)
@@ -24,7 +34,7 @@ export function toDraft(windows: AvailabilityWindow[]): DraftWeek {
   );
 }
 
-export function toWindows(week: DraftWeek): AvailabilityWindow[] {
+export function toWindows(week: DraftWeek): WeeklyWindow[] {
   return week.flatMap((ranges, weekday) =>
     ranges.map((r) => ({ weekday, startMinute: timeToMinutes(r.start), endMinute: endMinutes(r.end) }))
   );

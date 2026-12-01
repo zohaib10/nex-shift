@@ -1,9 +1,10 @@
 "use client";
 
 import * as React from "react";
-import { Building, Loader2, Map, MapPin, Plus } from "lucide-react";
+import { Building, Check, Clock, Loader2, Map, MapPin, Plus } from "lucide-react";
 import api from "@/lib/api";
 import { SlidePanel } from "@/components/ui/SlidePanel";
+import type { OrgLocation } from "@/context/OrgContext";
 import { timezoneErrorMessage, timezoneHint, useTimezone } from "@/features/onboarding/hooks/useTimezone";
 
 const inputBase =
@@ -13,17 +14,27 @@ const inputError = `${inputBase} border-red-500 bg-red-500/10 focus:border-red-5
 const plainInput = (hasError: boolean) =>
   `w-full bg-bg border rounded-[10px] py-[10px] px-[13px] text-[0.88rem] text-tx outline-none transition-all duration-200 focus:ring-[3px] focus:ring-acc-brd ${hasError ? "border-red-500 bg-red-500/10" : "border-brd2 focus:border-acc"}`;
 
-export function AddLocationPanel({
+export type SavedLocation = Omit<OrgLocation, "role">;
+
+/** Add a location, or edit one when `location` is given. Either way the backend sets its timezone from the address. */
+export function LocationPanel({
   open,
   onClose,
   onSaved,
   orgId,
+  location,
+  onEditHours,
 }: {
   open: boolean;
   onClose: () => void;
-  onSaved: (loc: { id: string; name: string; timezone?: string | null }) => void;
+  onSaved: (loc: SavedLocation) => void;
   orgId: string | null;
+  /** The location being edited; omit to add a new one. */
+  location?: OrgLocation | null;
+  /** Editing only: close this and open the opening-hours panel. */
+  onEditHours?: () => void;
 }) {
+  const editing = !!location;
   const [name, setName] = React.useState("");
   const [address, setAddress] = React.useState("");
   const [city, setCity] = React.useState("");
@@ -45,10 +56,11 @@ export function AddLocationPanel({
 
   React.useEffect(() => {
     if (open) {
-      setName(""); setAddress(""); setCity(""); setState(""); setZip("");
+      setName(location?.name ?? ""); setAddress(location?.address ?? ""); setCity(location?.city ?? "");
+      setState(location?.state ?? ""); setZip(location?.zip ?? "");
       setNameError(""); setAddressError(""); setCityError(""); setStateError(""); setApiError("");
     }
-  }, [open]);
+  }, [open, location]);
 
   async function handleSave() {
     let valid = true;
@@ -69,26 +81,28 @@ export function AddLocationPanel({
     setSaving(true);
     setApiError("");
     try {
-      const { data } = await api.post(`/organizations/${orgId}/locations`, {
-        name: name.trim(),
-        address: address.trim(),
-        city: city.trim(),
-        state: state.toUpperCase(),
-        zip,
-      });
+      const body = { name: name.trim(), address: address.trim(), city: city.trim(), state: state.toUpperCase(), zip };
+      const { data } = location
+        ? await api.patch<SavedLocation>(`/organizations/${orgId}/locations/${location.id}`, body)
+        : await api.post<SavedLocation>(`/organizations/${orgId}/locations`, body);
       onSaved(data);
       onClose();
     } catch (err) {
       const msg = (err as { response?: { data?: { message?: string | string[] } } }).response?.data?.message;
-      setApiError((Array.isArray(msg) ? msg[0] : msg) || "Failed to save location. Please try again.");
+      setApiError((Array.isArray(msg) ? msg[0] : msg) || "Couldn't save the location. Please try again.");
     } finally {
       setSaving(false);
     }
   }
 
   return (
-    <SlidePanel open={open} onClose={onClose} title="Add Location">
+    <SlidePanel open={open} onClose={onClose} title={editing ? "Edit Location" : "Add Location"}>
       <div className="flex-1 overflow-y-auto p-[18px] space-y-[16px]">
+        {editing && !location?.timezone && (
+          <p className="text-[0.78rem] text-[#FFB000] bg-[rgba(255,176,0,0.1)] border border-[rgba(255,176,0,0.3)] rounded-[8px] py-[8px] px-[12px]">
+            This location has no time zone yet. Add its address so shift times and emails show the clinic&apos;s local time.
+          </p>
+        )}
         <div>
           <label className="block text-[0.78rem] font-[500] text-tx2 mb-[6px]">
             Location name <span className="text-red-500">*</span>
@@ -184,6 +198,23 @@ export function AddLocationPanel({
           </div>
         </div>
 
+        {editing && onEditHours && (
+          <div className="flex items-center gap-[10px] py-[10px] px-[12px] border border-brd2 rounded-[10px]">
+            <Clock className="w-[15px] h-[15px] text-tx3 shrink-0" strokeWidth={2} />
+            <div className="flex-1 min-w-0">
+              <div className="text-[0.8rem] font-[500] text-tx">Opening hours</div>
+              <div className="text-[0.72rem] text-tx3">
+                {location?.hours?.length
+                  ? `Open ${new Set(location.hours.map((h) => h.weekday)).size} days a week`
+                  : "Not set: needed to spot coverage gaps"}
+              </div>
+            </div>
+            <button type="button" onClick={onEditHours} className="text-[0.76rem] font-[600] text-acc bg-transparent border-none cursor-pointer hover:opacity-75">
+              {location?.hours?.length ? "Edit" : "Set hours"}
+            </button>
+          </div>
+        )}
+
         {apiError && <p className="text-[0.78rem] text-red-500">{apiError}</p>}
       </div>
 
@@ -197,8 +228,8 @@ export function AddLocationPanel({
             <Loader2 className="w-[15px] h-[15px] animate-spin" strokeWidth={2} />
           ) : (
             <>
-              <Plus className="w-[14px] h-[14px]" strokeWidth={2.5} />
-              Save Location
+              {editing ? <Check className="w-[14px] h-[14px]" strokeWidth={2.5} /> : <Plus className="w-[14px] h-[14px]" strokeWidth={2.5} />}
+              {editing ? "Save Changes" : "Save Location"}
             </>
           )}
         </button>

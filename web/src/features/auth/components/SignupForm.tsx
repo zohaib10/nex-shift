@@ -16,6 +16,7 @@ import { PasswordStrength } from "./PasswordStrength";
 import { ErrorBanner } from "./ErrorBanner";
 import { OrDivider } from "./OrDivider";
 import { GoogleButton } from "./GoogleButton";
+import { usePendingInvite } from "@/features/invites/hooks/usePendingInvite";
 
 const SIGNUP_FAILED = "An error occurred during signup.";
 
@@ -24,9 +25,15 @@ export function SignupForm() {
   const [showPw, setShowPw] = React.useState(false);
   const [apiError, setApiError] = React.useState<string | null>(null);
   const [googleError, setGoogleError] = React.useState<string | null>(null);
-  const { register, handleSubmit, control, formState: { errors } } = useForm<SignupPayload>({ mode: "onSubmit" });
+  const { register, handleSubmit, control, getValues, setValue, formState: { errors } } = useForm<SignupPayload>({ mode: "onSubmit" });
   const passwordValue = useWatch({ control, name: "password", defaultValue: "" });
   const { mutate: signup, isPending } = useSignup();
+
+  // Arriving from an invite: fill in the email it was sent to, unless they've started typing.
+  const invite = usePendingInvite();
+  React.useEffect(() => {
+    if (invite?.email && !getValues("email")) setValue("email", invite.email);
+  }, [invite?.email, getValues, setValue]);
 
   // The account is created unverified; the user enters the emailed code next.
   function onSubmit(data: SignupPayload) {
@@ -48,7 +55,9 @@ export function SignupForm() {
   return (
     <form onSubmit={handleSubmit(onSubmit)} noValidate>
       <Heading as="h1" variant="card" className="!text-[1.5rem] !mb-[6px]">Create your account</Heading>
-      <Text variant="default" className="!mb-[28px] !font-light">Get your team scheduled in minutes.</Text>
+      <Text variant="default" className="!mb-[28px] !font-light">
+        {invite ? <>Create your account to join <strong className="text-tx font-[600]">{invite.org.name}</strong>.</> : "Get your team scheduled in minutes."}
+      </Text>
 
       <ErrorBanner message={apiError || googleError} />
 

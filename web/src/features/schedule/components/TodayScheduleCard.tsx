@@ -12,7 +12,8 @@ export function TodayScheduleCard({
   tzOf,
   locationLabel,
   locationName,
-  expanded = false,
+  dateLabel,
+  fill = false,
   now,
 }: {
   /** Shifts overlapping today, sorted by start. */
@@ -23,19 +24,20 @@ export function TodayScheduleCard({
   locationLabel: string;
   /** Set when showing every location, to name each shift's. */
   locationName?: (locationId: string) => string | undefined;
-  /** Taller list, when the dashboard has room (Team Invites hidden). */
-  expanded?: boolean;
+  /** "November 30, 2026": today in the selected location's timezone. */
+  dateLabel: string;
+  /** Fill the height it's given, scrolling inside (the dashboard with Team Invites hidden). */
+  fill?: boolean;
   now: Date;
 }) {
-  const date = new Date().toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" });
   const who = (s: Shift) => (s.user ? `${s.user.firstName} ${s.user.lastName}`.trim() : "Open shift");
 
   return (
-    <div className="bg-surf border border-brd rounded-[14px] overflow-hidden">
-      <div className="flex justify-between items-center p-[13px_17px] border-b border-brd">
+    <div className={`bg-surf border border-brd rounded-[14px] overflow-hidden flex flex-col ${fill ? "h-full min-h-0" : ""}`}>
+      <div className="flex justify-between items-center p-[13px_17px] border-b border-brd shrink-0">
         <div>
           <div className="text-[0.84rem] font-[600] tracking-[-0.02em] text-tx">Today&apos;s Schedule</div>
-          <div className="text-[0.68rem] text-tx2 mt-[1px]">{locationLabel} · {date}</div>
+          <div className="text-[0.68rem] text-tx2 mt-[1px]">{locationLabel} · {dateLabel}</div>
         </div>
         <Link href="/dashboard/schedule" className={linkClass}>Full schedule →</Link>
       </div>
@@ -43,7 +45,7 @@ export function TodayScheduleCard({
       {isLoading ? (
         <div className="flex justify-center py-[36px]"><Loader2 className="w-[16px] h-[16px] animate-spin text-acc" /></div>
       ) : shifts.length > 0 ? (
-        <div className={`overflow-y-auto ${expanded ? "max-h-[640px]" : "max-h-[340px]"}`}>
+        <div className={`overflow-y-auto ${fill ? "flex-1 min-h-0" : "max-h-[340px]"}`}>
           {shifts.map((s) => (
             <ShiftListItem
               key={s.id}
@@ -55,7 +57,7 @@ export function TodayScheduleCard({
           ))}
         </div>
       ) : (
-        <div className="flex flex-col items-center justify-center py-[40px] px-[24px] text-center">
+        <div className="flex-1 flex flex-col items-center justify-center py-[40px] px-[24px] text-center">
           <div className="w-[40px] h-[40px] rounded-[10px] bg-acc-bg flex items-center justify-center mb-[12px]">
             <Calendar className="w-[18px] h-[18px] text-acc" strokeWidth={2} />
           </div>
