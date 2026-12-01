@@ -8,35 +8,45 @@ export interface LocationValues {
   locationAddress: string;
   locationCity: string;
   locationState: string;
+  locationZip: string;
 }
 
 export interface LocationErrors {
   locationName?: string;
+  locationAddress?: string;
+  locationCity?: string;
   locationState?: string;
+  locationZip?: string;
 }
 
 interface LocationStepProps {
   values: LocationValues;
   errors: LocationErrors;
+  /** e.g. "Central Time · from ZIP 75201"; empty until there's enough to tell. */
   timezoneLabel: string;
   onChange: (field: keyof LocationValues, value: string) => void;
 }
+
+const labelClass = "block text-[0.78rem] font-medium text-tx2 mb-[6px] tracking-[0.01em]";
+const required = <span className="text-red-500">*</span>;
+const errorText = (msg?: string) => msg && <div className="text-[0.72rem] text-red-500 mt-[5px]">{msg}</div>;
 
 export function LocationStep({ values, errors, timezoneLabel, onChange }: LocationStepProps) {
   const inputBase =
     "w-full bg-bg border rounded-[10px] py-[11px] pr-[13px] pl-[38px] text-[0.88rem] text-tx outline-none transition-all duration-200 focus:ring-[3px] focus:ring-acc-brd";
   const inputNormal = `${inputBase} border-brd2 focus:border-acc`;
   const inputError = `${inputBase} border-red-500 bg-red-500/10 focus:border-red-500`;
+  const plainInput = (hasError: boolean) =>
+    `w-full bg-bg border rounded-[10px] py-[11px] px-[13px] text-[0.88rem] text-tx outline-none transition-all duration-200 focus:ring-[3px] focus:ring-acc-brd ${
+      hasError ? "border-red-500 bg-red-500/10 focus:border-red-500" : "border-brd2 focus:border-acc"
+    }`;
 
   const showTimezone = timezoneLabel.length > 0;
 
   return (
     <div className="space-y-[16px]">
-      {/* Location Name */}
       <div>
-        <label className="block text-[0.78rem] font-medium text-tx2 mb-[6px] tracking-[0.01em]">
-          Location name <span className="text-red-500">*</span>
-        </label>
+        <label className={labelClass}>Location name {required}</label>
         <div className="relative">
           <Building className="absolute left-[13px] top-1/2 -translate-y-1/2 w-[16px] h-[16px] text-tx3" />
           <input
@@ -47,66 +57,67 @@ export function LocationStep({ values, errors, timezoneLabel, onChange }: Locati
             className={errors.locationName ? inputError : inputNormal}
           />
         </div>
-        {errors.locationName && (
-          <div className="text-[0.72rem] text-red-500 mt-[5px]">{errors.locationName}</div>
-        )}
+        {errorText(errors.locationName)}
       </div>
 
-      {/* Street Address */}
       <div>
-        <label className="block text-[0.78rem] font-medium text-tx2 mb-[6px] tracking-[0.01em]">
-          Street address <span className="text-tx3 font-normal">(optional)</span>
-        </label>
+        <label className={labelClass}>Street address {required}</label>
         <div className="relative">
           <MapPin className="absolute left-[13px] top-1/2 -translate-y-1/2 w-[16px] h-[16px] text-tx3" />
           <input
             type="text"
             placeholder="123 Main St"
+            autoComplete="street-address"
             value={values.locationAddress}
             onChange={(e) => onChange("locationAddress", e.target.value)}
-            className={inputNormal}
+            className={errors.locationAddress ? inputError : inputNormal}
           />
         </div>
+        {errorText(errors.locationAddress)}
       </div>
 
-      {/* City + State row */}
-      <div className="grid grid-cols-[1fr_80px] gap-[12px]">
+      <div className="grid grid-cols-[1fr_72px_96px] gap-[10px]">
         <div>
-          <label className="block text-[0.78rem] font-medium text-tx2 mb-[6px] tracking-[0.01em]">
-            City <span className="text-tx3 font-normal">(optional)</span>
-          </label>
+          <label className={labelClass}>City {required}</label>
           <div className="relative">
             <Map className="absolute left-[13px] top-1/2 -translate-y-1/2 w-[16px] h-[16px] text-tx3" />
             <input
               type="text"
-              placeholder="San Francisco"
+              placeholder="Dallas"
+              autoComplete="address-level2"
               value={values.locationCity}
               onChange={(e) => onChange("locationCity", e.target.value)}
-              className={inputNormal}
+              className={errors.locationCity ? inputError : inputNormal}
             />
           </div>
         </div>
         <div>
-          <label className="block text-[0.78rem] font-medium text-tx2 mb-[6px] tracking-[0.01em]">
-            State
-          </label>
+          <label className={labelClass}>State {required}</label>
           <input
             type="text"
-            placeholder="CA"
+            placeholder="TX"
             maxLength={2}
+            autoComplete="address-level1"
             value={values.locationState}
             onChange={(e) => onChange("locationState", e.target.value.toUpperCase())}
-            className={`w-full bg-bg border rounded-[10px] py-[11px] px-[13px] text-[0.88rem] text-tx outline-none transition-all duration-200 focus:ring-[3px] focus:ring-acc-brd uppercase ${
-              errors.locationState
-                ? "border-red-500 bg-red-500/10 focus:border-red-500"
-                : "border-brd2 focus:border-acc"
-            }`}
+            className={`${plainInput(!!errors.locationState)} uppercase`}
           />
-          {errors.locationState && (
-            <div className="text-[0.72rem] text-red-500 mt-[5px]">{errors.locationState}</div>
-          )}
+        </div>
+        <div>
+          <label className={labelClass}>ZIP {required}</label>
+          <input
+            type="text"
+            inputMode="numeric"
+            placeholder="75201"
+            maxLength={5}
+            autoComplete="postal-code"
+            value={values.locationZip}
+            onChange={(e) => onChange("locationZip", e.target.value.replace(/\D/g, ""))}
+            className={`${plainInput(!!errors.locationZip)} tabular-nums`}
+          />
         </div>
       </div>
+      {errorText(errors.locationCity || errors.locationState || errors.locationZip)}
 
       {/* Timezone indicator — animated */}
       <div
@@ -115,9 +126,7 @@ export function LocationStep({ values, errors, timezoneLabel, onChange }: Locati
       >
         <div className="flex items-center gap-[8px] py-[8px] px-[12px] bg-acc-bg border border-acc-brd rounded-[8px]">
           <div className="w-[6px] h-[6px] rounded-full bg-acc shrink-0" />
-          <span className="text-[0.78rem] text-acc font-medium">
-            Time zone detected: {timezoneLabel}
-          </span>
+          <span className="text-[0.78rem] text-acc font-medium">Time zone: {timezoneLabel}</span>
         </div>
       </div>
     </div>

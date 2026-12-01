@@ -1,5 +1,6 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
 import { seedPositions } from '../positions/default-positions';
+import { resolveTimezone } from '../locations/timezones';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreateOrgDto } from './dto/create-org.dto';
 import { OrgAccessService } from './org-access.service';
@@ -64,8 +65,9 @@ export class OrganizationsService {
           name: dto.locationName,
           address: dto.address,
           city: dto.city,
-          state: dto.state,
-          timezone: dto.timezone,
+          state: dto.state.toUpperCase(),
+          zip: dto.zip,
+          timezone: resolveTimezone(dto).timezone,
         },
       });
 

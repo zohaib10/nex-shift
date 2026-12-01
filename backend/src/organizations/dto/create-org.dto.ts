@@ -1,4 +1,4 @@
-import { IsString, IsNotEmpty, IsOptional } from 'class-validator';
+import { IsString, IsNotEmpty, IsOptional, Matches } from 'class-validator';
 
 export class CreateOrgDto {
   @IsString()
@@ -26,20 +26,20 @@ export class CreateOrgDto {
   locationName: string;
 
   @IsString()
-  @IsOptional()
-  address?: string;
+  @IsNotEmpty({ message: 'Street address is required' })
+  address: string;
 
   @IsString()
-  @IsOptional()
-  city?: string;
+  @IsNotEmpty({ message: 'City is required' })
+  city: string;
 
-  @IsString()
-  @IsOptional()
-  state?: string;
+  /** 2-letter state code; the location's timezone comes from it. */
+  @Matches(/^[A-Za-z]{2}$/, { message: 'State must be a 2-letter code' })
+  state: string;
 
-  @IsString()
-  @IsOptional()
-  timezone?: string;
+  /** 5-digit US ZIP; the location's timezone comes from it. */
+  @Matches(/^\d{5}$/, { message: 'ZIP must be 5 digits' })
+  zip: string;
 
   @IsString()
   @IsOptional()

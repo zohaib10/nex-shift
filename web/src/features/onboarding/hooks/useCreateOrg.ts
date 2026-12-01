@@ -9,10 +9,11 @@ export interface CreateOrgPayload {
   phone?: string;
   website?: string;
   locationName: string;
-  address?: string;
-  city?: string;
-  state?: string;
-  timezone?: string;
+  address: string;
+  city: string;
+  /** 2-letter code; the backend sets the location's timezone from it. */
+  state: string;
+  zip: string;
   promoId?: string;
   /** Invited as staff to the first location once the org exists. Not sent to POST /organizations. */
   inviteEmails?: string[];

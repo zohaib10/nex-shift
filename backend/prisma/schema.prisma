@@ -96,6 +96,9 @@ model Location {
   address   String?
   city      String?
   state     String?
+  // 5-digit US ZIP. Required for new locations; older ones may lack it.
+  zip       String?
+  // IANA timezone, set by the server from the ZIP (see src/locations/timezones.ts).
   timezone  String?
   createdAt DateTime     @default(now()) @map("created_at")
 

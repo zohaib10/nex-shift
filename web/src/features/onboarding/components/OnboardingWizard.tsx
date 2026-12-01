@@ -23,6 +23,8 @@ export interface OnboardingWizardProps {
   formValues: OnboardingFormValues;
   stepErrors: OrgDetailsErrors & LocationErrors;
   timezoneLabel: string;
+  /** e.g. "Central Time · from ZIP 75201", for the location step. */
+  timezoneDetail: string;
   promoApplied: PromoState | null;
   promoError: string | null;
   isValidatingPromo: boolean;
@@ -80,6 +82,7 @@ export function OnboardingWizard({
   formValues,
   stepErrors,
   timezoneLabel,
+  timezoneDetail,
   promoApplied,
   promoError,
   isValidatingPromo,
@@ -255,9 +258,16 @@ export function OnboardingWizard({
                     locationAddress: formValues.locationAddress,
                     locationCity: formValues.locationCity,
                     locationState: formValues.locationState,
+                    locationZip: formValues.locationZip,
                   }}
-                  errors={{ locationName: stepErrors.locationName, locationState: stepErrors.locationState }}
-                  timezoneLabel={timezoneLabel}
+                  errors={{
+                    locationName: stepErrors.locationName,
+                    locationAddress: stepErrors.locationAddress,
+                    locationCity: stepErrors.locationCity,
+                    locationState: stepErrors.locationState,
+                    locationZip: stepErrors.locationZip,
+                  }}
+                  timezoneLabel={timezoneDetail}
                   onChange={(field, value) => onFieldChange(field as keyof OnboardingFormValues, value)}
                 />
               )}

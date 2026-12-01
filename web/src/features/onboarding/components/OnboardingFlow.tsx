@@ -5,7 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { OnboardingWizard, OnboardingFormValues } from "./OnboardingWizard";
 import { useCreateOrg } from "../hooks/useCreateOrg";
 import { useValidatePromo } from "../hooks/useValidatePromo";
-import { useTimezone } from "../hooks/useTimezone";
+import { timezoneErrorMessage, timezoneHint, useTimezone } from "../hooks/useTimezone";
 import { PageLoader } from "@/components/PageLoader";
 import { hasSession } from "@/lib/session";
 import api from "@/lib/api";
@@ -22,6 +22,7 @@ const INITIAL_FORM: OnboardingFormValues = {
   locationAddress: "",
   locationCity: "",
   locationState: "",
+  locationZip: "",
   inviteEmails: [],
   promoInput: "",
   promoId: null,
@@ -48,10 +49,13 @@ export function OnboardingFlow() {
 
   const { mutate: createOrg, isPending: isSubmitting } = useCreateOrg();
   const { mutate: validatePromo, isPending: isValidatingPromo } = useValidatePromo();
-  const { data: timezoneData } = useTimezone(formValues.locationState);
+  const { data: timezoneData, error: timezoneError } = useTimezone(formValues.locationState, formValues.locationCity, formValues.locationZip);
 
-  const timezoneLabel = timezoneData?.label ?? "";
-  const timezoneIana = timezoneData?.timezone ?? "";
+  // The backend rejects an unknown state or a ZIP from another state.
+  const timezoneProblem = timezoneErrorMessage(timezoneError);
+  // The review step shows just the zone; the location step adds where it came from.
+  const timezoneLabel = timezoneProblem ? "" : (timezoneData?.label ?? "");
+  const timezoneDetail = timezoneProblem ? "" : timezoneHint(timezoneData, formValues.locationZip);
 
   useEffect(() => {
     hasSession().then(async (ok) => {
@@ -138,8 +142,15 @@ export function OnboardingFlow() {
     }
     if (currentStep === 2) {
       if (!formValues.locationName.trim()) errors.locationName = "Location name is required";
-      if (formValues.locationState && !/^[A-Za-z]{2}$/.test(formValues.locationState)) {
-        errors.locationState = "State must be a 2-letter abbreviation";
+      // The full address is required: the timezone comes from the ZIP.
+      if (!formValues.locationAddress.trim()) errors.locationAddress = "Street address is required";
+      if (!formValues.locationCity.trim()) errors.locationCity = "City is required";
+      if (!/^[A-Za-z]{2}$/.test(formValues.locationState)) {
+        errors.locationState = "Enter the 2-letter state, e.g. TX";
+      } else if (!/^\d{5}$/.test(formValues.locationZip)) {
+        errors.locationZip = "Enter a 5-digit ZIP";
+      } else if (timezoneProblem) {
+        errors.locationZip = timezoneProblem;
       }
     }
     setStepErrors(errors);
@@ -174,10 +185,10 @@ export function OnboardingFlow() {
         phone: formValues.orgPhone || undefined,
         website: formValues.orgWebsite || undefined,
         locationName: formValues.locationName,
-        address: formValues.locationAddress || undefined,
-        city: formValues.locationCity || undefined,
-        state: formValues.locationState || undefined,
-        timezone: timezoneIana || undefined,
+        address: formValues.locationAddress.trim(),
+        city: formValues.locationCity.trim(),
+        state: formValues.locationState.toUpperCase(),
+        zip: formValues.locationZip,
         inviteEmails: formValues.inviteEmails.length > 0 ? formValues.inviteEmails : undefined,
         promoId: formValues.promoId ?? undefined,
       },
@@ -211,6 +222,7 @@ export function OnboardingFlow() {
       formValues={formValues}
       stepErrors={stepErrors}
       timezoneLabel={timezoneLabel}
+      timezoneDetail={timezoneDetail}
       promoApplied={promoApplied}
       promoError={promoError}
       isValidatingPromo={isValidatingPromo}

@@ -21,10 +21,14 @@ export class LocationsController {
   ) {}
 
   @Get('timezone')
-  getTimezone(@Query('state') state: string) {
+  getTimezone(
+    @Query('state') state: string,
+    @Query('city') city?: string,
+    @Query('zip') zip?: string,
+  ) {
     if (!state)
       throw new BadRequestException('state query parameter is required');
-    return this.locations.getTimezone(state);
+    return this.locations.getTimezone(state, city, zip);
   }
 
   @Post(':orgId/locations')

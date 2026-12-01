@@ -1,20 +1,15 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { AddLocationDto } from './dto/add-location.dto';
-import { STATE_TIMEZONES } from './timezones';
+import { resolveTimezone } from './timezones';
 
 @Injectable()
 export class LocationsService {
   constructor(private prisma: PrismaService) {}
 
-  getTimezone(state: string) {
-    const entry = STATE_TIMEZONES[state.toUpperCase()];
-    if (!entry) {
-      throw new NotFoundException(
-        `No timezone mapping found for state: ${state}`,
-      );
-    }
-    return entry;
+  /** For the forms' "Time zone detected" hint. Same rules as saving a location. */
+  getTimezone(state: string, city?: string, zip?: string) {
+    return resolveTimezone({ state, city, zip });
   }
 
   async addLocation(orgId: string, dto: AddLocationDto) {
@@ -29,10 +24,11 @@ export class LocationsService {
         name: dto.name,
         address: dto.address,
         city: dto.city,
-        state: dto.state,
-        timezone: dto.timezone,
+        state: dto.state.toUpperCase(),
+        zip: dto.zip,
+        timezone: resolveTimezone(dto).timezone,
       },
-      select: { id: true, name: true },
+      select: { id: true, name: true, timezone: true },
     });
   }
 }
