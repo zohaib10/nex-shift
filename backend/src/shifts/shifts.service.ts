@@ -10,6 +10,9 @@ import { PrismaService } from '../prisma/prisma.service';
 import { OrgAccessService } from '../organizations/org-access.service';
 import { AvailabilityService } from '../availability/availability.service';
 import { ShiftNotificationsService } from './shift-notifications.service';
+import { ShiftRequestsService } from './shift-requests.service';
+import { findOverlap, isQualified } from './shift-checks';
+import { OPEN_REQUEST_STATUSES } from './shift-request';
 import {
   isOrgAdmin,
   normalizeLocationRole,
@@ -35,6 +38,15 @@ const SHIFT_SELECT = {
   declinedBy: { select: { id: true, firstName: true, lastName: true } },
   user: { select: { id: true, firstName: true, lastName: true } },
   position: { select: { id: true, name: true, color: true } },
+  // Open requests on the shift, as the requester's or as the other side of a swap.
+  requests: {
+    where: { status: { in: OPEN_REQUEST_STATUSES } },
+    select: { id: true, type: true, status: true },
+  },
+  swapRequests: {
+    where: { status: { in: OPEN_REQUEST_STATUSES } },
+    select: { id: true, type: true, status: true },
+  },
 } as const;
 
 /** The fields a shift is checked on, after an update is applied. */
@@ -56,6 +68,7 @@ export class ShiftsService {
     private access: OrgAccessService,
     private availability: AvailabilityService,
     private notify: ShiftNotificationsService,
+    private requests: ShiftRequestsService,
   ) {}
 
   /**
@@ -217,6 +230,8 @@ export class ShiftsService {
       },
       select: SHIFT_SELECT,
     });
+    // A request made against the old person or times no longer applies.
+    if (reassessed) await this.requests.closeForShift(shift.id);
 
     if (before) {
       const after = await this.notify.load(shift.id);
@@ -255,6 +270,7 @@ export class ShiftsService {
       data: { status: 'cancelled', cancelledAt: new Date() },
       select: SHIFT_SELECT,
     });
+    await this.requests.closeForShift(shift.id);
     const forEmail = await this.notify.load(shift.id);
     if (forEmail) await this.notify.changed('cancelled', forEmail);
     return cancelled;
@@ -319,6 +335,7 @@ export class ShiftsService {
           },
       select: SHIFT_SELECT,
     });
+    if (!accept) await this.requests.closeForShift(shift.id);
     if (!accept && answered.declinedBy) {
       await this.notify.declined(shift.id, answered.declinedBy);
     }
@@ -407,27 +424,19 @@ export class ShiftsService {
     await this.assertWorksAt(s, name);
 
     if (s.positionId) {
-      const qualified = await this.prisma.memberPosition.findUnique({
-        where: {
-          positionId_userId: { positionId: s.positionId, userId: s.userId },
-        },
-      });
-      if (!qualified) {
+      if (!(await isQualified(this.prisma, s.positionId, s.userId))) {
         throw new BadRequestException(
           `${name} isn't set up for this position. Add it on the Team page first.`,
         );
       }
     }
 
-    const overlap = await this.prisma.shift.findFirst({
-      where: {
-        orgId: s.orgId,
-        userId: s.userId,
-        status: { not: 'cancelled' },
-        startsAt: { lt: s.endsAt },
-        endsAt: { gt: s.startsAt },
-        ...(s.id ? { id: { not: s.id } } : {}),
-      },
+    const overlap = await findOverlap(this.prisma, {
+      orgId: s.orgId,
+      userId: s.userId,
+      startsAt: s.startsAt,
+      endsAt: s.endsAt,
+      excludeIds: s.id ? [s.id] : [],
     });
     if (overlap) {
       throw new ConflictException(

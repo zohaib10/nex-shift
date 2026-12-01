@@ -9,6 +9,7 @@ import { locationTimeZone } from "../utils/time";
 import { ShiftTile } from "./ShiftTile";
 import { ShiftResponseActions } from "./ShiftResponseActions";
 import { shiftState } from "../utils/state";
+import { RequestShiftAction } from "@/features/requests/components/RequestShiftAction";
 
 const LOOKAHEAD_DAYS = 14;
 
@@ -58,7 +59,13 @@ export function MyShiftTiles({ orgId, locations }: { orgId: string | null; locat
               tz={locationTimeZone(location(s.locationId))}
               locationName={location(s.locationId)?.name}
               now={now}
-              actions={shiftState(s, now) === "needs_response" ? <ShiftResponseActions orgId={orgId} shiftId={s.id} /> : undefined}
+              actions={
+                shiftState(s, now) === "needs_response" ? (
+                  <ShiftResponseActions orgId={orgId} shiftId={s.id} />
+                ) : shiftState(s, now) === "upcoming" && orgId ? (
+                  <RequestShiftAction orgId={orgId} shift={s} tz={locationTimeZone(location(s.locationId))} />
+                ) : undefined
+              }
             />
           ))}
         </div>

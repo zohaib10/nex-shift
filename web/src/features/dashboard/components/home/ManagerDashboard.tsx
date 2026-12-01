@@ -19,6 +19,8 @@ import { LocationHoursPrompt } from "@/features/locations/components/LocationHou
 import { coverageGaps } from "@/features/locations/utils/coverage";
 import { PositionsPrompt } from "@/features/team/components/PositionsPrompt";
 import { formatHours } from "@/features/schedule/utils/time";
+import { useShiftRequests } from "@/features/requests/hooks/useShiftRequests";
+import { SwapRequestsPrompt } from "@/features/requests/components/SwapRequestsPrompt";
 import { HiddenCardNotice } from "./HiddenCardNotice";
 import type { SessionUser } from "../../types";
 import { Topbar } from "../Topbar";
@@ -41,6 +43,8 @@ export function ManagerDashboard({ user }: { user: SessionUser | null }) {
   const { data: shifts = [], isLoading: shiftsLoading } = useShifts(activeOrg?.id ?? null, paddedWeekRange(now), activeLocId, 60_000);
   const tzOf = (id: string) => locationTimeZone(locations.find((l) => l.id === id));
   const stats = shiftStats(shifts, tzOf, now);
+  const { data: requests = [] } = useShiftRequests(activeOrg?.id ?? null, activeLocId);
+  const pendingRequests = requests.filter((r) => r.status === "pending" && managed.some((l) => l.id === r.locationId)).length;
   const coverage = coverageGaps(activeLocId ? locations.filter((l) => l.id === activeLocId) : locations, shifts, now);
   const coverageDelta =
     coverage.withHours === 0
@@ -96,6 +100,7 @@ export function ManagerDashboard({ user }: { user: SessionUser | null }) {
         {/* Owners run the org rather than work shifts, so they aren't nudged. */}
         {activeOrg?.role !== "owner" && cards.ready && !cards.isHidden("availabilityReminder") && <SetAvailabilityPrompt onDismiss={() => hide("availabilityReminder")} />}
         {hiddenNotice("availabilityReminder")}
+        <SwapRequestsPrompt orgId={activeOrg?.id ?? null} />
         {/* Setup an admin should finish: hours for coverage gaps, positions for matching people to shifts. */}
         {admin && activeOrg && cards.ready && !cards.isHidden("locationHoursReminder") && (
           <LocationHoursPrompt org={activeOrg} locationId={activeLocId} onDismiss={() => hide("locationHoursReminder")} />
@@ -115,7 +120,16 @@ export function ManagerDashboard({ user }: { user: SessionUser | null }) {
             delta={stats.shiftsToday ? `${plural(stats.shiftsToday, "shift")} · ${stats.onNow.length} on now` : "No shifts today"}
             dimClass="bg-acc-bg"
           />
-          <StatCard icon={ClipboardList} iconClass="text-[#FFB000]" label="Pending Requests" value="0" delta="No pending requests" dimClass="bg-[rgba(255,176,0,0.1)]" />
+          <Link href="/dashboard/requests" className="no-underline block">
+            <StatCard
+              icon={ClipboardList}
+              iconClass="text-[#FFB000]"
+              label="Pending Requests"
+              value={String(pendingRequests)}
+              delta={pendingRequests ? "Waiting for you to review" : "No pending requests"}
+              dimClass="bg-[rgba(255,176,0,0.1)]"
+            />
+          </Link>
           <StatCard
             icon={Calendar}
             iconClass="text-blu"

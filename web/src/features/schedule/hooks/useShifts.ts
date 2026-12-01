@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { AxiosError } from "axios";
 import api from "@/lib/api";
 import type { Position } from "@/features/positions/hooks/usePositions";
+import type { ShiftRequestStatus, ShiftRequestType } from "@/features/requests/hooks/useShiftRequests";
 
 /** Stored publishing status. Upcoming / in progress / completed come from the times (see utils/state.ts). */
 export type ShiftStatus = "draft" | "published" | "cancelled";
@@ -28,7 +29,20 @@ export interface Shift {
   declinedBy: { id: string; firstName: string; lastName: string } | null;
   user: { id: string; firstName: string; lastName: string } | null;
   position: Position | null;
+  /** Open requests on it, as the requester's shift ... */
+  requests: ShiftRequestSummary[];
+  /** ... or as the other side of a swap. */
+  swapRequests: ShiftRequestSummary[];
 }
+
+export interface ShiftRequestSummary {
+  id: string;
+  type: ShiftRequestType;
+  status: ShiftRequestStatus;
+}
+
+/** The shift's open request, if any (a shift has at most one). */
+export const openRequestOf = (s: Shift): ShiftRequestSummary | null => s.requests[0] ?? s.swapRequests[0] ?? null;
 
 export interface ShiftInput {
   userId: string | null;

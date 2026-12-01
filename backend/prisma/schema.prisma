@@ -8,29 +8,32 @@ datasource db {
 }
 
 model User {
-  id             String    @id @default(uuid())
-  supabaseId     String    @unique
-  firstName      String
-  lastName       String
-  email          String    @unique
-  phoneNumber    String
-  emailVerified  Boolean   @default(false)
-  phoneVerified  Boolean   @default(false)
+  id                   String    @id @default(uuid())
+  supabaseId           String    @unique
+  firstName            String
+  lastName             String
+  email                String    @unique
+  phoneNumber          String
+  emailVerified        Boolean   @default(false)
+  phoneVerified        Boolean   @default(false)
   // Dashboard cards the user has hidden (see src/auth/preferences.ts)
-  hiddenDashboardCards String[] @default([])
+  hiddenDashboardCards String[]  @default([])
   // When they first saved availability. Null = never set: treated as available any time.
   availabilitySetAt    DateTime?
-  deletedAt      DateTime?
-  createdAt      DateTime  @default(now())
-  updatedAt      DateTime  @updatedAt
+  deletedAt            DateTime?
+  createdAt            DateTime  @default(now())
+  updatedAt            DateTime  @updatedAt
 
-  resetTokens    PasswordResetToken[]
+  resetTokens       PasswordResetToken[]
   verificationCodes EmailVerificationCode[]
-  acceptedInvites   MemberRequest[] @relation("AcceptedInvites")
+  acceptedInvites   MemberRequest[]         @relation("AcceptedInvites")
   positions         MemberPosition[]
-  shifts            Shift[]         @relation("AssignedShifts")
-  createdShifts     Shift[]         @relation("CreatedShifts")
-  declinedShifts    Shift[]         @relation("DeclinedShifts")
+  shifts            Shift[]                 @relation("AssignedShifts")
+  createdShifts     Shift[]                 @relation("CreatedShifts")
+  declinedShifts    Shift[]                 @relation("DeclinedShifts")
+  shiftRequests     ShiftRequest[]          @relation("RequestsMade")
+  swapsOffered      ShiftRequest[]          @relation("SwapsOffered")
+  requestsDecided   ShiftRequest[]          @relation("RequestsDecided")
   availability      AvailabilityWindow[]
   unavailableDates  UnavailableDate[]
 
@@ -54,13 +57,13 @@ model EmailVerificationCode {
 }
 
 model PasswordResetToken {
-  id        String   @id @default(uuid())
-  token     String   @unique
+  id        String    @id @default(uuid())
+  token     String    @unique
   userId    String
-  user      User     @relation(fields: [userId], references: [id])
+  user      User      @relation(fields: [userId], references: [id])
   expiresAt DateTime
   usedAt    DateTime?
-  createdAt DateTime @default(now())
+  createdAt DateTime  @default(now())
 
   @@map("password_reset_tokens")
 }
@@ -84,6 +87,7 @@ model Organization {
   memberRequests MemberRequest[]
   positions      Position[]
   shifts         Shift[]
+  shiftRequests  ShiftRequest[]
 
   @@map("organizations")
 }
@@ -102,10 +106,11 @@ model Location {
   timezone  String?
   createdAt DateTime     @default(now()) @map("created_at")
 
-  members   LocationMember[]
-  requests  MemberRequest[]
-  shifts    Shift[]
-  hours     LocationHours[]
+  members       LocationMember[]
+  requests      MemberRequest[]
+  shifts        Shift[]
+  hours         LocationHours[]
+  shiftRequests ShiftRequest[]
 
   @@map("locations")
 }
@@ -117,7 +122,7 @@ model LocationHours {
   id          String   @id @default(uuid())
   locationId  String   @map("location_id")
   location    Location @relation(fields: [locationId], references: [id], onDelete: Cascade)
-  weekday     Int      // 0 = Monday … 6 = Sunday
+  weekday     Int // 0 = Monday … 6 = Sunday
   startMinute Int      @map("start_minute")
   endMinute   Int      @map("end_minute") // may be 1440 (midnight)
   createdAt   DateTime @default(now()) @map("created_at")
@@ -157,22 +162,22 @@ model LocationMember {
 // location in the batch at once.
 // status: pending | accepted | declined | expired
 model MemberRequest {
-  id          String    @id @default(uuid())
-  orgId       String    @map("org_id")
-  org         Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
-  locationId  String    @map("location_id")
-  location    Location  @relation(fields: [locationId], references: [id], onDelete: Cascade)
-  email       String
-  invitedById String    @map("invited_by_id")
-  role        String    @default("staff") // what accepting grants: staff | manager | admin
-  status      String    @default("pending")
-  token       String
-  expiresAt   DateTime  @map("expires_at")
-  respondedAt DateTime? @map("responded_at")
+  id               String       @id @default(uuid())
+  orgId            String       @map("org_id")
+  org              Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  locationId       String       @map("location_id")
+  location         Location     @relation(fields: [locationId], references: [id], onDelete: Cascade)
+  email            String
+  invitedById      String       @map("invited_by_id")
+  role             String       @default("staff") // what accepting grants: staff | manager | admin
+  status           String       @default("pending")
+  token            String
+  expiresAt        DateTime     @map("expires_at")
+  respondedAt      DateTime?    @map("responded_at")
   // Who accepted it. Set on accept; older accepted rows have none.
-  acceptedByUserId String? @map("accepted_by_user_id")
-  acceptedBy       User?   @relation("AcceptedInvites", fields: [acceptedByUserId], references: [id], onDelete: SetNull)
-  createdAt   DateTime  @default(now()) @map("created_at")
+  acceptedByUserId String?      @map("accepted_by_user_id")
+  acceptedBy       User?        @relation("AcceptedInvites", fields: [acceptedByUserId], references: [id], onDelete: SetNull)
+  createdAt        DateTime     @default(now()) @map("created_at")
 
   @@index([token])
   @@map("member_requests")
@@ -198,7 +203,7 @@ model Position {
   orgId     String       @map("org_id")
   org       Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
   name      String
-  color     String       // hex, e.g. "#3B82F6"
+  color     String // hex, e.g. "#3B82F6"
   createdAt DateTime     @default(now()) @map("created_at")
 
   members MemberPosition[]
@@ -228,33 +233,36 @@ model MemberPosition {
 //       | cancelled (was published; kept so staff see it was called off)
 // Upcoming / in progress / completed aren't stored: they follow from the times.
 model Shift {
-  id          String    @id @default(uuid())
-  orgId       String    @map("org_id")
-  org         Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
-  locationId  String    @map("location_id")
-  location    Location  @relation(fields: [locationId], references: [id], onDelete: Cascade)
-  userId      String?   @map("user_id")
-  user        User?     @relation("AssignedShifts", fields: [userId], references: [id], onDelete: SetNull)
-  positionId  String?   @map("position_id")
-  position    Position? @relation(fields: [positionId], references: [id], onDelete: SetNull)
-  startsAt    DateTime  @map("starts_at")
-  endsAt      DateTime  @map("ends_at")
-  notes       String?
-  status      String    @default("draft")
-  cancelledAt DateTime? @map("cancelled_at")
+  id             String       @id @default(uuid())
+  orgId          String       @map("org_id")
+  org            Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  locationId     String       @map("location_id")
+  location       Location     @relation(fields: [locationId], references: [id], onDelete: Cascade)
+  userId         String?      @map("user_id")
+  user           User?        @relation("AssignedShifts", fields: [userId], references: [id], onDelete: SetNull)
+  positionId     String?      @map("position_id")
+  position       Position?    @relation(fields: [positionId], references: [id], onDelete: SetNull)
+  startsAt       DateTime     @map("starts_at")
+  endsAt         DateTime     @map("ends_at")
+  notes          String?
+  status         String       @default("draft")
+  cancelledAt    DateTime?    @map("cancelled_at")
   // Set by a manager when the assignee didn't turn up.
-  noShowAt    DateTime? @map("no_show_at")
+  noShowAt       DateTime?    @map("no_show_at")
   // Only for shifts outside the assignee's availability, which they must
   // accept or decline: pending | accepted | declined. Null = no answer needed.
   // Declining makes it an open shift and records who declined.
-  responseStatus String?   @map("response_status")
-  respondedAt    DateTime? @map("responded_at")
-  declinedById   String?   @map("declined_by_id")
-  declinedBy     User?     @relation("DeclinedShifts", fields: [declinedById], references: [id], onDelete: SetNull)
-  createdById String    @map("created_by_id")
-  createdBy   User      @relation("CreatedShifts", fields: [createdById], references: [id])
-  createdAt   DateTime  @default(now()) @map("created_at")
-  updatedAt   DateTime  @updatedAt @map("updated_at")
+  responseStatus String?      @map("response_status")
+  respondedAt    DateTime?    @map("responded_at")
+  declinedById   String?      @map("declined_by_id")
+  declinedBy     User?        @relation("DeclinedShifts", fields: [declinedById], references: [id], onDelete: SetNull)
+  createdById    String       @map("created_by_id")
+  createdBy      User         @relation("CreatedShifts", fields: [createdById], references: [id])
+  createdAt      DateTime     @default(now()) @map("created_at")
+  updatedAt      DateTime     @updatedAt @map("updated_at")
+
+  requests     ShiftRequest[] @relation("RequestShift")
+  swapRequests ShiftRequest[] @relation("SwapTargetShift")
 
   @@index([locationId, startsAt])
   @@index([userId, startsAt])
@@ -289,4 +297,44 @@ model UnavailableDate {
 
   @@unique([userId, date])
   @@map("unavailable_dates")
+}
+
+// A staff member asking to change one of their published shifts. See
+// src/shifts/shift-request.ts for the types and how the status moves.
+model ShiftRequest {
+  id                  String       @id @default(uuid())
+  orgId               String       @map("org_id")
+  org                 Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  // The shift's location: whose managers decide.
+  locationId          String       @map("location_id")
+  location            Location     @relation(fields: [locationId], references: [id], onDelete: Cascade)
+  type                String // time_off | time_change | swap
+  status              String // awaiting_coworker | pending | approved | denied | declined | cancelled
+  shiftId             String       @map("shift_id")
+  shift               Shift        @relation("RequestShift", fields: [shiftId], references: [id], onDelete: Cascade)
+  requesterId         String       @map("requester_id")
+  requester           User         @relation("RequestsMade", fields: [requesterId], references: [id], onDelete: Cascade)
+  reason              String?
+  // time_change: the times asked for.
+  proposedStartsAt    DateTime?    @map("proposed_starts_at")
+  proposedEndsAt      DateTime?    @map("proposed_ends_at")
+  // swap: the coworker's shift the requester would take in exchange.
+  targetShiftId       String?      @map("target_shift_id")
+  targetShift         Shift?       @relation("SwapTargetShift", fields: [targetShiftId], references: [id], onDelete: Cascade)
+  targetUserId        String?      @map("target_user_id")
+  targetUser          User?        @relation("SwapsOffered", fields: [targetUserId], references: [id], onDelete: Cascade)
+  coworkerRespondedAt DateTime?    @map("coworker_responded_at")
+  decidedById         String?      @map("decided_by_id")
+  decidedBy           User?        @relation("RequestsDecided", fields: [decidedById], references: [id], onDelete: SetNull)
+  decidedAt           DateTime?    @map("decided_at")
+  decisionNote        String?      @map("decision_note")
+  createdAt           DateTime     @default(now()) @map("created_at")
+  updatedAt           DateTime     @updatedAt @map("updated_at")
+
+  @@index([locationId, status])
+  @@index([requesterId])
+  @@index([targetUserId])
+  @@index([shiftId])
+  @@index([targetShiftId])
+  @@map("shift_requests")
 }

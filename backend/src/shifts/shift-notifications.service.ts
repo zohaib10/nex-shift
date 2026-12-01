@@ -9,6 +9,12 @@ import {
 } from '../email/templates/shift-changed.email';
 import { shiftDeclinedEmail } from '../email/templates/shift-declined.email';
 import type { EmailShiftLine } from '../email/templates/shift-lines';
+import { shiftRequestSubmittedEmail } from '../email/templates/shift-request-submitted.email';
+import { shiftSwapProposedEmail } from '../email/templates/shift-swap-proposed.email';
+import {
+  shiftRequestAnsweredEmail,
+  type ShiftRequestOutcome,
+} from '../email/templates/shift-request-answered.email';
 
 const EMAIL_SHIFT_SELECT = {
   id: true,
@@ -28,6 +34,23 @@ const EMAIL_SHIFT_SELECT = {
     },
   },
 } as const;
+
+const PERSON = { select: { email: true, firstName: true, lastName: true } };
+
+const REQUEST_EMAIL_SELECT = {
+  type: true,
+  reason: true,
+  decisionNote: true,
+  proposedStartsAt: true,
+  proposedEndsAt: true,
+  requester: PERSON,
+  targetUser: PERSON,
+  shift: { select: EMAIL_SHIFT_SELECT },
+  targetShift: { select: EMAIL_SHIFT_SELECT },
+} as const;
+
+const fullName = (p: { firstName: string; lastName: string }) =>
+  `${p.firstName} ${p.lastName}`.trim();
 
 /** A shift with what its emails need. Load it before a change that loses data (delete, reassign). */
 export type EmailShift = NonNullable<
@@ -119,6 +142,136 @@ export class ShiftNotificationsService {
   ) {
     const shift = await this.load(shiftId);
     if (!shift) return;
+    const recipients = await this.managersOf(shift);
+    const name = `${declinedBy.firstName} ${declinedBy.lastName}`.trim();
+    for (const r of recipients) {
+      await this.trySend(
+        r.email,
+        shiftDeclinedEmail({
+          managerFirstName: r.firstName,
+          declinedByName: name,
+          shift: this.line(shift),
+        }),
+      );
+    }
+  }
+
+  /** A request is ready for managers: time off or a time change when made, a swap once the coworker agrees. */
+  async requestSubmitted(requestId: string) {
+    const r = await this.loadRequest(requestId);
+    if (!r) return;
+    const summary =
+      r.type === 'time_off'
+        ? 'time off'
+        : r.type === 'time_change'
+          ? `a time change to ${this.proposedTime(r)}`
+          : `a shift swap with ${r.targetUser ? fullName(r.targetUser) : 'a coworker'}`;
+    for (const m of await this.managersOf(r.shift)) {
+      await this.trySend(
+        m.email,
+        shiftRequestSubmittedEmail({
+          managerFirstName: m.firstName,
+          requesterName: fullName(r.requester),
+          summary,
+          shifts: this.requestLines(r),
+          reason: r.reason,
+        }),
+      );
+    }
+  }
+
+  /** Ask the coworker whether they'll swap. */
+  async swapProposed(requestId: string) {
+    const r = await this.loadRequest(requestId);
+    if (!r?.targetUser || !r.targetShift) return;
+    await this.trySend(
+      r.targetUser.email,
+      shiftSwapProposedEmail({
+        firstName: r.targetUser.firstName,
+        requesterName: fullName(r.requester),
+        yourShift: this.line(r.targetShift),
+        theirShift: this.line(r.shift),
+        reason: r.reason,
+      }),
+    );
+  }
+
+  /**
+   * Tell the requester what happened. For a swap a manager decided on, the
+   * coworker hears too, since their schedule was part of it.
+   */
+  async requestAnswered(
+    requestId: string,
+    outcome: ShiftRequestOutcome,
+    byName: string,
+  ) {
+    const r = await this.loadRequest(requestId);
+    if (!r) return;
+    const what =
+      r.type === 'time_off'
+        ? 'time off'
+        : r.type === 'time_change'
+          ? `a time change to ${this.proposedTime(r)}`
+          : `a swap with ${r.targetUser ? fullName(r.targetUser) : 'a coworker'}`;
+    const shifts = this.requestLines(r);
+    await this.trySend(
+      r.requester.email,
+      shiftRequestAnsweredEmail({
+        firstName: r.requester.firstName,
+        outcome,
+        byName,
+        summary: `your request for ${what}`,
+        shifts,
+        note: outcome === 'declined' ? null : r.decisionNote,
+      }),
+    );
+    if (r.type === 'swap' && r.targetUser && outcome !== 'declined') {
+      await this.trySend(
+        r.targetUser.email,
+        shiftRequestAnsweredEmail({
+          firstName: r.targetUser.firstName,
+          outcome,
+          byName,
+          summary: `the swap with ${fullName(r.requester)}`,
+          shifts,
+          note: r.decisionNote,
+        }),
+      );
+    }
+  }
+
+  private loadRequest(id: string) {
+    return this.prisma.shiftRequest.findUnique({
+      where: { id },
+      select: REQUEST_EMAIL_SELECT,
+    });
+  }
+
+  private requestLines(r: {
+    shift: EmailShift;
+    targetShift: EmailShift | null;
+  }): EmailShiftLine[] {
+    return [r.shift, ...(r.targetShift ? [r.targetShift] : [])].map((s) =>
+      this.line(s),
+    );
+  }
+
+  private proposedTime(r: {
+    proposedStartsAt: Date | null;
+    proposedEndsAt: Date | null;
+    shift: EmailShift;
+  }) {
+    if (!r.proposedStartsAt || !r.proposedEndsAt) return 'new times';
+    const { day, time } = describeShiftTime(
+      r.proposedStartsAt,
+      r.proposedEndsAt,
+      r.shift.location.timezone || 'UTC',
+    );
+    return `${day}, ${time}`;
+  }
+
+  /** A location's managers, or the org's admins when it has none. */
+  private async managersOf(shift: EmailShift) {
     const managers = await this.prisma.locationMember.findMany({
       where: { locationId: shift.locationId, role: 'manager' },
       select: { userId: true },
@@ -134,21 +287,10 @@ export class ShiftNotificationsService {
             select: { userId: true },
           })
         ).map((m) => m.userId);
-    const recipients = await this.prisma.user.findMany({
+    return this.prisma.user.findMany({
       where: { id: { in: ids }, deletedAt: null },
       select: { email: true, firstName: true },
     });
-    const name = `${declinedBy.firstName} ${declinedBy.lastName}`.trim();
-    for (const r of recipients) {
-      await this.trySend(
-        r.email,
-        shiftDeclinedEmail({
-          managerFirstName: r.firstName,
-          declinedByName: name,
-          shift: this.line(shift),
-        }),
-      );
-    }
   }
 
   private line(s: EmailShift): EmailShiftLine {

@@ -19,7 +19,7 @@ export const NAV_MAIN: NavEntry[] = [
   { label: "Schedule", icon: Calendar, href: "/dashboard/schedule", for: ["admin", "manager", "staff"], ready: true },
   { label: "Availability", icon: CalendarClock, href: "/dashboard/availability", for: ["admin", "manager", "staff"], ready: true },
   { label: "Team", icon: Users, href: "/dashboard/team", for: ["admin", "manager"], ready: true },
-  { label: "Requests", icon: ClipboardList, href: "/dashboard/requests", for: ["admin", "manager", "staff"] },
+  { label: "Requests", icon: ClipboardList, href: "/dashboard/requests", for: ["admin", "manager", "staff"], ready: true },
 ];
 
 export const NAV_MANAGE: NavEntry[] = [

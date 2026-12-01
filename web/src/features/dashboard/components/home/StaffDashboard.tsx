@@ -4,6 +4,7 @@ import { useOrg } from "@/context/OrgContext";
 import { browserTimeZone, locationTimeZone } from "@/features/schedule/utils/time";
 import { MyShiftTiles } from "@/features/schedule/components/MyShiftTiles";
 import { SetAvailabilityPrompt } from "@/features/availability/components/SetAvailabilityPrompt";
+import { SwapRequestsPrompt } from "@/features/requests/components/SwapRequestsPrompt";
 import type { SessionUser } from "../../types";
 import { Topbar } from "../Topbar";
 import { Greeting } from "./Greeting";
@@ -24,6 +25,7 @@ export function StaffDashboard({ user }: { user: SessionUser | null }) {
         <Greeting firstName={user?.firstName} details={`${dateStr} · ${activeOrg?.name ?? ""}`} />
         {/* Not dismissable: staff have no Settings page to bring it back, and it goes once they save. */}
         <SetAvailabilityPrompt />
+        <SwapRequestsPrompt orgId={activeOrg?.id ?? null} />
         <div className="grid grid-cols-1 md:grid-cols-[1fr_280px] gap-[14px] items-start" style={{ animation: "up 0.5s 0.06s both" }}>
           <MyShiftTiles orgId={activeOrg?.id ?? null} locations={activeOrg?.locations ?? []} />
           {/* A sidebar column on desktop; on a phone it sits above the shifts instead of after the whole list. */}

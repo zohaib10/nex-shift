@@ -16,7 +16,7 @@ export function StatCard({
   dimClass: string;
 }) {
   return (
-    <div className="bg-surf border border-brd rounded-[12px] p-[16px_17px] hover:border-brd2 hover:-translate-y-[2px] transition-all duration-200 cursor-pointer">
+    <div className="h-full bg-surf border border-brd rounded-[12px] p-[16px_17px] hover:border-brd2 hover:-translate-y-[2px] transition-all duration-200 cursor-pointer">
       <div className={`w-[28px] h-[28px] rounded-[7px] ${dimClass} flex items-center justify-center mb-[10px]`}>
         <Icon className={`w-[14px] h-[14px] ${iconClass}`} strokeWidth={2} />
       </div>

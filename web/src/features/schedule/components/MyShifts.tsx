@@ -11,6 +11,7 @@ import { PeriodNav } from "./PeriodNav";
 import { ShiftListItem } from "./ShiftListItem";
 import { ShiftResponseActions } from "./ShiftResponseActions";
 import { shiftState } from "../utils/state";
+import { RequestShiftAction } from "@/features/requests/components/RequestShiftAction";
 
 /**
  * A staff member's shifts that haven't ended yet, a week at a time from this
@@ -78,7 +79,13 @@ export function MyShifts({
                     tz={tzOf(s.locationId)}
                     subtitle={locations.length > 1 ? nameOf(s.locationId) : undefined}
                     now={now}
-                    actions={shiftState(s, now) === "needs_response" ? <ShiftResponseActions orgId={orgId} shiftId={s.id} /> : undefined}
+                    actions={
+                      shiftState(s, now) === "needs_response" ? (
+                        <ShiftResponseActions orgId={orgId} shiftId={s.id} />
+                      ) : shiftState(s, now) === "upcoming" ? (
+                        <RequestShiftAction orgId={orgId} shift={s} tz={tzOf(s.locationId)} />
+                      ) : undefined
+                    }
                   />
                 ))}
               </div>
