@@ -5,9 +5,17 @@ import { AppModule } from './app.module';
 async function bootstrap() {
   const app = await NestFactory.create(AppModule);
 
-  // Enable CORS for the frontend
+  // Browsers may call the API only from the web app. FRONTEND_URL is that
+  // app; CORS_ORIGINS (comma-separated) adds others, e.g. a preview deploy.
+  // The mobile app isn't a browser, so CORS doesn't apply to it.
+  const origins = [
+    process.env.FRONTEND_URL ?? 'http://localhost:3000',
+    ...(process.env.CORS_ORIGINS ?? '').split(','),
+  ]
+    .map((o) => o.trim().replace(/\/$/, ''))
+    .filter(Boolean);
   app.enableCors({
-    origin: ['http://localhost:3000'],
+    origin: origins,
     methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'],
     credentials: true,
   });
