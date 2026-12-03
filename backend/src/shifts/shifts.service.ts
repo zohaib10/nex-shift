@@ -3,6 +3,7 @@ import {
   ConflictException,
   ForbiddenException,
   Injectable,
+  Logger,
   NotFoundException,
 } from '@nestjs/common';
 import type { Prisma } from '@prisma/client';
@@ -63,6 +64,8 @@ interface ShiftDraft {
 /** Shifts at a location, and who can be scheduled there. */
 @Injectable()
 export class ShiftsService {
+  private readonly logger = new Logger(ShiftsService.name);
+
   constructor(
     private prisma: PrismaService,
     private access: OrgAccessService,
@@ -170,7 +173,7 @@ export class ShiftsService {
       endsAt: new Date(dto.endsAt),
     };
     const location = await this.validate(draft);
-    return this.prisma.shift.create({
+    const created = await this.prisma.shift.create({
       data: {
         ...draft,
         ...(await this.responseFields(draft, location.timezone)),
@@ -179,6 +182,10 @@ export class ShiftsService {
       },
       select: SHIFT_SELECT,
     });
+    this.logger.log(
+      `shift: created id=${created.id} org=${orgId} location=${draft.locationId} by=${createdById} open=${!draft.userId}`,
+    );
+    return created;
   }
 
   /** Editing a published shift keeps it published. Cancelled shifts can't be edited. */
@@ -232,6 +239,9 @@ export class ShiftsService {
     });
     // A request made against the old person or times no longer applies.
     if (reassessed) await this.requests.closeForShift(shift.id);
+    this.logger.log(
+      `shift: updated id=${shift.id} org=${orgId} by=${actorId} status=${shift.status} reassigned=${reassigned} retimed=${retimed}`,
+    );
 
     if (before) {
       const after = await this.notify.load(shift.id);
@@ -252,6 +262,9 @@ export class ShiftsService {
     const forEmail =
       shift.status === 'published' ? await this.notify.load(shift.id) : null;
     await this.prisma.shift.delete({ where: { id: shift.id } });
+    this.logger.log(
+      `shift: deleted id=${shift.id} org=${orgId} by=${actorId} status=${shift.status}`,
+    );
     if (forEmail) await this.notify.changed('removed', forEmail);
     return { success: true };
   }
@@ -271,6 +284,9 @@ export class ShiftsService {
       select: SHIFT_SELECT,
     });
     await this.requests.closeForShift(shift.id);
+    this.logger.log(
+      `shift: cancelled id=${shift.id} org=${orgId} by=${actorId}`,
+    );
     const forEmail = await this.notify.load(shift.id);
     if (forEmail) await this.notify.changed('cancelled', forEmail);
     return cancelled;
@@ -294,6 +310,9 @@ export class ShiftsService {
         "A shift can't be a no-show before it starts",
       );
     }
+    this.logger.log(
+      `shift: no-show ${noShow ? 'marked' : 'cleared'} id=${shift.id} org=${orgId} by=${actorId}`,
+    );
     return this.prisma.shift.update({
       where: { id: shift.id },
       data: { noShowAt: noShow ? new Date() : null },
@@ -335,6 +354,9 @@ export class ShiftsService {
           },
       select: SHIFT_SELECT,
     });
+    this.logger.log(
+      `shift: ${accept ? 'accepted' : 'declined'} by assignee id=${shift.id} org=${orgId} user=${userId}`,
+    );
     if (!accept) await this.requests.closeForShift(shift.id);
     if (!accept && answered.declinedBy) {
       await this.notify.declined(shift.id, answered.declinedBy);
@@ -375,6 +397,9 @@ export class ShiftsService {
       where: { id: { in: ids }, status: 'draft' },
       data: { status: 'published' },
     });
+    this.logger.log(
+      `shift: published count=${count} org=${orgId} location=${locationId}`,
+    );
     await this.notify.published(ids);
     return { published: count };
   }

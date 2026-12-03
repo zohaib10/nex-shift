@@ -2,6 +2,7 @@ import {
   BadRequestException,
   ConflictException,
   Injectable,
+  Logger,
   NotFoundException,
 } from '@nestjs/common';
 import type { Prisma } from '@prisma/client';
@@ -73,6 +74,8 @@ const fullName = (p: { firstName: string; lastName: string }) =>
  */
 @Injectable()
 export class ShiftRequestsService {
+  private readonly logger = new Logger(ShiftRequestsService.name);
+
   constructor(
     private prisma: PrismaService,
     private access: OrgAccessService,
@@ -173,6 +176,7 @@ export class ShiftRequestsService {
         data: { ...base, status: 'pending' },
         select: REQUEST_SELECT,
       });
+      this.logRequest('created', created);
       await this.notify.requestSubmitted(created.id);
       return created;
     }
@@ -197,6 +201,7 @@ export class ShiftRequestsService {
         },
         select: REQUEST_SELECT,
       });
+      this.logRequest('created', created);
       await this.notify.requestSubmitted(created.id);
       return created;
     }
@@ -233,6 +238,7 @@ export class ShiftRequestsService {
       },
       select: REQUEST_SELECT,
     });
+    this.logRequest('created', created);
     await this.notify.swapProposed(created.id);
     return created;
   }
@@ -261,6 +267,7 @@ export class ShiftRequestsService {
         data: { status: 'declined', coworkerRespondedAt: new Date() },
         select: REQUEST_SELECT,
       });
+      this.logRequest('coworker declined', declined, actor.id);
       await this.notify.requestAnswered(r.id, 'declined', fullName(actor));
       return declined;
     }
@@ -271,6 +278,7 @@ export class ShiftRequestsService {
       data: { status: 'pending', coworkerRespondedAt: new Date() },
       select: REQUEST_SELECT,
     });
+    this.logRequest('coworker agreed', accepted, actor.id);
     await this.notify.requestSubmitted(r.id);
     return accepted;
   }
@@ -310,11 +318,17 @@ export class ShiftRequestsService {
         data: { status: 'denied', ...decision },
         select: REQUEST_SELECT,
       });
+      this.logRequest('denied', denied, actor.id);
       await this.notify.requestAnswered(r.id, 'denied', fullName(actor));
       return denied;
     }
 
-    const changes = await this.changesFor(r);
+    const changes = await this.changesFor(r).catch((e: Error) => {
+      this.logger.warn(
+        `request: approve refused id=${r.id} org=${orgId} by=${actor.id}: ${e.message}`,
+      );
+      throw e;
+    });
     const [approved] = await this.prisma.$transaction([
       this.prisma.shiftRequest.update({
         where: { id: r.id },
@@ -323,6 +337,7 @@ export class ShiftRequestsService {
       }),
       ...changes.map((c) => this.prisma.shift.update(c)),
     ]);
+    this.logRequest('approved', approved, actor.id);
     await this.notify.requestAnswered(r.id, 'approved', fullName(actor));
     return approved;
   }
@@ -338,11 +353,13 @@ export class ShiftRequestsService {
       },
     });
     if (!r) throw new NotFoundException('Request not found');
-    return this.prisma.shiftRequest.update({
+    const withdrawn = await this.prisma.shiftRequest.update({
       where: { id: r.id },
       data: { status: 'cancelled' },
       select: REQUEST_SELECT,
     });
+    this.logRequest('withdrawn', withdrawn, userId);
+    return withdrawn;
   }
 
   /**
@@ -350,13 +367,35 @@ export class ShiftRequestsService {
    * reassigned (or that was declined), so nothing is approved against an old version.
    */
   async closeForShift(shiftId: string) {
-    await this.prisma.shiftRequest.updateMany({
+    const { count } = await this.prisma.shiftRequest.updateMany({
       where: {
         status: { in: OPEN_REQUEST_STATUSES },
         OR: [{ shiftId }, { targetShiftId: shiftId }],
       },
       data: { status: 'cancelled' },
     });
+    if (count) {
+      this.logger.log(
+        `request: ${count} closed because shift ${shiftId} changed`,
+      );
+    }
+  }
+
+  /** One log line per request event: ids, type and status only. */
+  private logRequest(
+    event: string,
+    r: {
+      id: string;
+      type: string;
+      status: string;
+      locationId: string;
+      requester: { id: string };
+    },
+    actorId?: string,
+  ) {
+    this.logger.log(
+      `request: ${event} id=${r.id} type=${r.type} status=${r.status} location=${r.locationId} requester=${r.requester.id}${actorId ? ` by=${actorId}` : ''}`,
+    );
   }
 
   /** The shift updates approving `r` makes. Throws if it no longer can be. */

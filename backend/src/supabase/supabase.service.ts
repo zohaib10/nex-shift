@@ -43,4 +43,10 @@ export class SupabaseService {
 
     return data.user;
   }
+
+  /** Undo createUser, e.g. when our own user row couldn't be created. */
+  async deleteUser(id: string) {
+    const { error } = await this.client.auth.admin.deleteUser(id);
+    if (error) throw error;
+  }
 }

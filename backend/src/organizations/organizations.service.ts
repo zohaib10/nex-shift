@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable } from '@nestjs/common';
+import { BadRequestException, Injectable, Logger } from '@nestjs/common';
 import { seedPositions } from '../positions/default-positions';
 import { LOCATION_FIELDS } from '../locations/location-fields';
 import { resolveTimezone } from '../locations/timezones';
@@ -15,6 +15,8 @@ import {
 /** Organizations themselves: creating one (with promo codes) and listing the user's. */
 @Injectable()
 export class OrganizationsService {
+  private readonly logger = new Logger(OrganizationsService.name);
+
   constructor(
     private prisma: PrismaService,
     private access: OrgAccessService,
@@ -100,6 +102,7 @@ export class OrganizationsService {
       };
     });
 
+    this.logger.log(`org: created id=${org.id} by=${userId}`);
     return org;
   }
 

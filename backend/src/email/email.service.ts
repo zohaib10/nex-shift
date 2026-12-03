@@ -2,6 +2,7 @@ import { SESv2Client, SendEmailCommand } from '@aws-sdk/client-sesv2';
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import * as nodemailer from 'nodemailer';
+import { maskEmail } from '../common/mask';
 
 /** What a template in email/templates/ returns. */
 export interface EmailContent {
@@ -14,13 +15,21 @@ export interface EmailMessage extends EmailContent {
   to: string;
 }
 
-type Transport = 'ses' | 'smtp' | 'log';
+type Transport = 'resend' | 'ses' | 'smtp' | 'log';
+
+/** Give up on a send after this long, rather than hanging the request. */
+const SEND_TIMEOUT_MS = 15_000;
 
 /**
  * EMAIL_TRANSPORT picks how email goes out:
- *   ses  — Amazon SES (needs AWS_REGION + AWS credentials)
- *   smtp — any SMTP server: Mailpit/MailHog locally, Gmail, etc.
- *   log  — print to the console, send nothing (default)
+ *   resend — Resend's HTTPS API (needs RESEND_API_KEY). Works where outbound
+ *            SMTP ports are blocked (e.g. Render's free instances).
+ *   ses    — Amazon SES (needs AWS_REGION + AWS credentials)
+ *   smtp   — any SMTP server: Mailpit/MailHog locally, Resend SMTP, etc.
+ *   log    — print to the console, send nothing (default)
+ *
+ * Every send is logged with the recipient masked; bodies (which can hold
+ * codes and links) are never logged, except by the `log` transport locally.
  *
  * EMAIL_TEST_MODE=true only makes verification codes always 123456.
  * It's refused in production.
@@ -31,6 +40,7 @@ export class EmailService {
   private readonly transport: Transport;
   private readonly ses?: SESv2Client;
   private readonly smtp?: nodemailer.Transporter;
+  private readonly resendKey?: string;
   private readonly from: string;
   readonly testMode: boolean;
 
@@ -47,7 +57,12 @@ export class EmailService {
     const transport = config.get<string>('EMAIL_TRANSPORT') ?? 'log';
     this.transport = transport as Transport;
 
-    if (this.transport === 'ses') {
+    if (this.transport === 'resend') {
+      this.resendKey = config.get<string>('RESEND_API_KEY');
+      if (!this.resendKey) {
+        throw new Error('EMAIL_TRANSPORT=resend requires RESEND_API_KEY');
+      }
+    } else if (this.transport === 'ses') {
       const region = config.get<string>('AWS_REGION');
       if (!region) throw new Error('EMAIL_TRANSPORT=ses requires AWS_REGION');
       // Credentials come from the default AWS chain (env vars, profile, or role).
@@ -60,14 +75,18 @@ export class EmailService {
       this.smtp = nodemailer.createTransport({
         host,
         port,
-        secure: port === 465, // 465 = TLS from the start; 587/1025 = plain or STARTTLS
+        secure: port === 465, // 465 = TLS from the start; 587/2587/1025 = plain or STARTTLS
         auth: user
           ? { user, pass: config.get<string>('SMTP_PASS') }
           : undefined,
+        // Nodemailer waits up to 2 minutes by default; fail fast instead.
+        connectionTimeout: 10_000,
+        greetingTimeout: 10_000,
+        socketTimeout: SEND_TIMEOUT_MS,
       });
     } else if (this.transport !== 'log') {
       throw new Error(
-        `Unknown EMAIL_TRANSPORT "${transport}" (use ses, smtp or log)`,
+        `Unknown EMAIL_TRANSPORT "${transport}" (use resend, ses, smtp or log)`,
       );
     }
 
@@ -76,7 +95,7 @@ export class EmailService {
       (this.transport === 'log' || !config.get('EMAIL_FROM'))
     ) {
       throw new Error(
-        'Production needs EMAIL_TRANSPORT=ses or smtp, and EMAIL_FROM',
+        'Production needs EMAIL_TRANSPORT=resend, ses or smtp, and EMAIL_FROM',
       );
     }
 
@@ -85,14 +104,63 @@ export class EmailService {
     );
   }
 
+  /** Sends one email. Throws if it couldn't be sent (after logging why). */
   async send(message: EmailMessage): Promise<void> {
+    const started = Date.now();
+    const to = maskEmail(message.to);
+    try {
+      const id = await this.deliver(message);
+      this.logger.log(
+        `email sent to=${to} subject="${message.subject}" via=${this.transport}${id ? ` id=${id}` : ''} ms=${Date.now() - started}`,
+      );
+    } catch (e) {
+      this.logger.error(
+        `email failed to=${to} subject="${message.subject}" via=${this.transport} ms=${Date.now() - started}: ${(e as Error).message}`,
+      );
+      throw e;
+    }
+  }
+
+  /** Hands the message to the transport; returns the provider's message id when there is one. */
+  private async deliver(message: EmailMessage): Promise<string | undefined> {
+    if (this.resendKey) {
+      const res = await fetch('https://api.resend.com/emails', {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${this.resendKey}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          from: this.from,
+          to: [message.to],
+          subject: message.subject,
+          html: message.html,
+          text: message.text,
+        }),
+        signal: AbortSignal.timeout(SEND_TIMEOUT_MS),
+      });
+      const body = (await res.json().catch(() => ({}))) as {
+        id?: string;
+        message?: string;
+      };
+      if (!res.ok) {
+        throw new Error(
+          `Resend ${res.status}: ${body.message ?? res.statusText}`,
+        );
+      }
+      return body.id;
+    }
+
     if (this.smtp) {
-      await this.smtp.sendMail({ from: this.from, ...message });
-      return;
+      const info = (await this.smtp.sendMail({
+        from: this.from,
+        ...message,
+      })) as { messageId?: string };
+      return info.messageId;
     }
 
     if (this.ses) {
-      await this.ses.send(
+      const out = await this.ses.send(
         new SendEmailCommand({
           FromEmailAddress: this.from,
           Destination: { ToAddresses: [message.to] },
@@ -107,11 +175,13 @@ export class EmailService {
           },
         }),
       );
-      return;
+      return out.MessageId;
     }
 
+    // Local development only (refused in production): show the whole email.
     this.logger.log(
       `[email not sent] to=${message.to} subject="${message.subject}"\n${message.text}`,
     );
+    return undefined;
   }
 }

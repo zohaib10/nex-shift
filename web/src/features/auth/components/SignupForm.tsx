@@ -36,10 +36,12 @@ export function SignupForm() {
   }, [invite?.email, getValues, setValue]);
 
   // The account is created unverified; the user enters the emailed code next.
+  // If that email didn't go out, send=1 makes the verify page request a fresh one.
   function onSubmit(data: SignupPayload) {
     setApiError(null);
     signup(data, {
-      onSuccess: (response) => router.push(`/verify-email?email=${encodeURIComponent(response.email)}`),
+      onSuccess: (response) =>
+        router.push(`/verify-email?email=${encodeURIComponent(response.email)}${response.verificationEmailSent === false ? "&send=1" : ""}`),
       onError: (err) => {
         const msg: unknown = err.response?.data?.message || err.message;
         setApiError(typeof msg === "string" ? msg : Array.isArray(msg) ? String(msg[0]) : SIGNUP_FAILED);

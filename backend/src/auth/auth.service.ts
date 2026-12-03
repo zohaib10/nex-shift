@@ -1,5 +1,6 @@
 import {
   Injectable,
+  Logger,
   BadRequestException,
   ConflictException,
   InternalServerErrorException,
@@ -24,6 +25,8 @@ const TEST_MODE_CODE = '123456';
 
 @Injectable()
 export class AuthService {
+  private readonly logger = new Logger(AuthService.name);
+
   constructor(
     private prisma: PrismaService,
     private supabase: SupabaseService,
@@ -46,30 +49,52 @@ export class AuthService {
     try {
       supabaseUser = await this.supabase.createUser(email, dto.password);
     } catch (error) {
-      console.error('Supabase signup error:', error);
       const message = error instanceof Error ? error.message : '';
       if (message.includes('already been registered')) {
         throw new ConflictException('A user with this email already exists');
       }
+      this.logger.error(`signup: Supabase createUser failed: ${message}`);
       throw new InternalServerErrorException(
         message || 'Failed to create authentication account',
       );
     }
 
-    const user = await this.prisma.user.create({
-      data: {
-        supabaseId: supabaseUser.id,
-        firstName: dto.firstName,
-        lastName: dto.lastName,
-        email,
-        phoneNumber: dto.phoneNumber,
-        emailVerified: false,
-        phoneVerified: false,
-      },
-    });
+    // Supabase and our database can't share a transaction, so if our row
+    // fails, delete the Supabase user: a retry then starts from nothing.
+    let user: User;
+    try {
+      user = await this.prisma.user.create({
+        data: {
+          supabaseId: supabaseUser.id,
+          firstName: dto.firstName,
+          lastName: dto.lastName,
+          email,
+          phoneNumber: dto.phoneNumber,
+          emailVerified: false,
+          phoneVerified: false,
+        },
+      });
+    } catch (error) {
+      this.logger.error(
+        `signup: user row failed, removing Supabase user ${supabaseUser.id}: ${(error as Error).message}`,
+      );
+      await this.supabase
+        .deleteUser(supabaseUser.id)
+        .catch((e: Error) =>
+          this.logger.error(
+            `signup: couldn't remove Supabase user ${supabaseUser.id}; delete it by hand: ${e.message}`,
+          ),
+        );
+      throw new InternalServerErrorException(
+        'Could not create your account. Please try again.',
+      );
+    }
+    this.logger.log(`signup: created user=${user.id}`);
 
-    await this.issueVerificationCode(user);
-    return this.toProfile(user);
+    // The account is fine even if the email isn't: the client offers a new
+    // code (verificationEmailSent=false) instead of failing the sign-up.
+    const verificationEmailSent = await this.issueVerificationCode(user);
+    return { ...this.toProfile(user), verificationEmailSent };
   }
 
   toProfile(user: User) {
@@ -108,12 +133,13 @@ export class AuthService {
       .digest('hex');
   }
 
-  private async issueVerificationCode(user: User) {
+  /** Creates a code and emails it. False if the email couldn't be sent; the code is then withdrawn so a resend isn't held up by the cooldown. */
+  private async issueVerificationCode(user: User): Promise<boolean> {
     const code = this.email.testMode
       ? TEST_MODE_CODE
       : crypto.randomInt(0, 1_000_000).toString().padStart(6, '0');
 
-    await this.prisma.$transaction([
+    const [, record] = await this.prisma.$transaction([
       this.prisma.emailVerificationCode.updateMany({
         where: { userId: user.id, usedAt: null },
         data: { usedAt: new Date() },
@@ -127,10 +153,21 @@ export class AuthService {
       }),
     ]);
 
-    await this.email.send({
-      to: user.email,
-      ...verificationCodeEmail({ firstName: user.firstName, code }),
-    });
+    try {
+      await this.email.send({
+        to: user.email,
+        ...verificationCodeEmail({ firstName: user.firstName, code }),
+      });
+      this.logger.log(`verification: code sent user=${user.id}`);
+      return true;
+    } catch {
+      // EmailService has logged why.
+      await this.prisma.emailVerificationCode.delete({
+        where: { id: record.id },
+      });
+      this.logger.warn(`verification: code not sent user=${user.id}`);
+      return false;
+    }
   }
 
   /**
@@ -155,8 +192,12 @@ export class AuthService {
     const inCooldown =
       recent[0] &&
       Date.now() - recent[0].createdAt.getTime() < CODE_RESEND_COOLDOWN_MS;
-    if (inCooldown || recent.length >= CODE_MAX_PER_DAY)
+    if (inCooldown || recent.length >= CODE_MAX_PER_DAY) {
+      this.logger.warn(
+        `verification: resend skipped user=${user.id} reason=${inCooldown ? 'cooldown' : 'daily-limit'}`,
+      );
       return { success: true };
+    }
 
     await this.issueVerificationCode(user);
     return { success: true };
@@ -200,6 +241,9 @@ export class AuthService {
           ...(attempts >= CODE_MAX_ATTEMPTS ? { usedAt: new Date() } : {}),
         },
       });
+      this.logger.warn(
+        `verification: wrong code user=${user.id} attempt=${attempts}/${CODE_MAX_ATTEMPTS}`,
+      );
       throw invalid;
     }
 
@@ -209,7 +253,9 @@ export class AuthService {
       { email_confirm: true },
     );
     if (confirmError) {
-      console.error('Supabase email confirm error:', confirmError);
+      this.logger.error(
+        `verification: Supabase confirm failed user=${user.id}: ${confirmError.message}`,
+      );
       throw new InternalServerErrorException(
         'Could not verify your email. Please try again.',
       );
@@ -226,13 +272,17 @@ export class AuthService {
       }),
     ]);
 
+    this.logger.log(`verification: email verified user=${user.id}`);
+
     // generateLink only builds the link; it doesn't send an email.
     const { data, error } = await admin.generateLink({
       type: 'magiclink',
       email: user.email,
     });
     if (error || !data.properties?.hashed_token) {
-      console.error('Supabase generateLink error:', error);
+      this.logger.warn(
+        `verification: no auto-login link user=${user.id}: ${error?.message ?? 'no token'}`,
+      );
       // Verified, but no auto-login: the client sends them to log in instead.
       return { verified: true, tokenHash: null };
     }
@@ -271,11 +321,12 @@ export class AuthService {
         to: user.email,
         ...passwordResetEmail({ firstName: user.firstName, token }),
       });
-    } catch (e) {
-      console.error('Failed to send reset email:', e);
+    } catch {
+      // EmailService has logged why.
       throw new InternalServerErrorException('Failed to send reset email');
     }
 
+    this.logger.log(`password-reset: link sent user=${user.id}`);
     return { success: true };
   }
 
@@ -306,7 +357,9 @@ export class AuthService {
       });
 
     if (error) {
-      console.error('Supabase password update error:', error);
+      this.logger.error(
+        `password-reset: Supabase update failed user=${resetToken.userId}: ${error.message}`,
+      );
       throw new InternalServerErrorException(
         'Failed to update password. Please try again.',
       );
@@ -323,6 +376,7 @@ export class AuthService {
       }),
     ]);
 
+    this.logger.log(`password-reset: completed user=${resetToken.userId}`);
     return { success: true };
   }
 
@@ -371,6 +425,9 @@ export class AuthService {
         phoneVerified: false,
       },
     });
+    this.logger.log(
+      `sync: created user=${user.id} provider=${supabaseUser.app_metadata?.provider ?? 'unknown'}`,
+    );
     return this.toProfile(user);
   }
 }

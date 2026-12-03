@@ -3,6 +3,7 @@ import {
   ConflictException,
   ForbiddenException,
   Injectable,
+  Logger,
   NotFoundException,
 } from '@nestjs/common';
 import type { User } from '@prisma/client';
@@ -40,6 +41,8 @@ const REQUEST_SELECT = {
  */
 @Injectable()
 export class InvitesService {
+  private readonly logger = new Logger(InvitesService.name);
+
   constructor(
     private prisma: PrismaService,
     private email: EmailService,
@@ -115,11 +118,14 @@ export class InvitesService {
           role: inviteRole,
         }),
       });
-    } catch (error) {
-      // The invite rows exist either way; the admin can resend.
-      console.error('Failed to send invite email:', error);
+    } catch {
+      // The invite rows exist either way; the admin can resend. EmailService logged why.
+      this.logger.warn(`invite: email not sent org=${orgId}`);
     }
 
+    this.logger.log(
+      `invite: sent org=${orgId} by=${invitedById} role=${inviteRole} locations=${locations.length}`,
+    );
     return { requests, locations };
   }
 
@@ -273,6 +279,9 @@ export class InvitesService {
       }
     });
 
+    this.logger.log(
+      `invite: accepted org=${first.orgId} user=${user.id} role=${inviteRole}`,
+    );
     return { orgId: first.orgId, role: inviteRole };
   }
 

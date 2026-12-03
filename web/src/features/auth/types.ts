@@ -31,4 +31,6 @@ export interface SignupResponse {
   emailVerified: boolean;
   phoneVerified: boolean;
   createdAt: string;
+  /** Only from POST /auth/signup: false if the code email couldn't be sent (the account still exists). */
+  verificationEmailSent?: boolean;
 }
