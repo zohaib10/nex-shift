@@ -1,0 +1,46 @@
+name: Security Scan
+
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  npm-audit:
+    name: NPM Vulnerability Scan
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Scan dependencies
+        shell: bash
+        run: |
+          result=0
+          found=0
+
+          while IFS= read -r -d '' file; do
+            found=1
+            echo "Scanning $file"
+            (
+              cd "$(dirname "$file")"
+              npm audit --audit-level=high
+            ) || result=1
+          done < <(find . -name package-lock.json \
+            -not -path '*/node_modules/*' -print0)
+            
+          if [ "$found" -eq 0 ]; then
+            echo "No npm lockfiles found"
+            exit 1
+          fi
+
+          exit "$result"
