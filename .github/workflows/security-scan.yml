@@ -1,0 +1,96 @@
+name: Security Scan
+
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  npm-audit:
+    name: NPM Vulnerability Scan
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Scan dependencies
+        shell: bash
+        run: |
+          result=0
+          found=0
+
+          total_low=0
+          total_moderate=0
+          total_high=0
+          total_critical=0
+          total_all=0
+
+          echo "## 🛡️ Nexshift Security Report" >> "$GITHUB_STEP_SUMMARY"
+          echo "" >> "$GITHUB_STEP_SUMMARY"
+
+          echo "| Project | Low | Moderate | High | Critical | Total |" >> "$GITHUB_STEP_SUMMARY"
+          echo "|---|---:|---:|---:|---:|---:|" >> "$GITHUB_STEP_SUMMARY"
+
+          while IFS= read -r -d '' file; do
+            found=1
+            project=$(dirname "$file")
+
+            echo "Scanning $project"
+
+            report=$(cd "$project" && npm audit --json) || true
+
+            if ! echo "$report" | jq -e '.metadata.vulnerabilities.total | numbers' > /dev/null; then
+              echo "Audit failed for $project"
+              echo "| $project | - | - | - | - | Scan failed |" >> "$GITHUB_STEP_SUMMARY"
+              result=1
+              continue
+            fi
+
+            low=$(echo "$report" | jq '.metadata.vulnerabilities.low')
+            moderate=$(echo "$report" | jq '.metadata.vulnerabilities.moderate')
+            high=$(echo "$report" | jq '.metadata.vulnerabilities.high')
+            critical=$(echo "$report" | jq '.metadata.vulnerabilities.critical')
+            total=$(echo "$report" | jq '.metadata.vulnerabilities.total')
+
+            echo "| $project | $low | $moderate | $high | $critical | $total |" >> "$GITHUB_STEP_SUMMARY"
+
+            total_low=$((total_low + low))
+            total_moderate=$((total_moderate + moderate))
+            total_high=$((total_high + high))
+            total_critical=$((total_critical + critical))
+            total_all=$((total_all + total))
+
+            if [ "$high" -gt 0 ] || [ "$critical" -gt 0 ]; then
+              result=1
+            fi
+
+            echo "$report"
+
+          done < <(find . -name package-lock.json \
+            -not -path '*/node_modules/*' -print0)
+
+          echo "| **Total** | **$total_low** | **$total_moderate** | **$total_high** | **$total_critical** | **$total_all** |" >> "$GITHUB_STEP_SUMMARY"
+
+          echo "" >> "$GITHUB_STEP_SUMMARY"
+
+          if [ "$found" -eq 0 ]; then
+            echo "❌ No npm lockfiles found" >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+
+          if [ "$result" -eq 0 ]; then
+            echo "✅ Security check passed" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "❌ Security check failed" >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+          exit "$result"

@@ -30,7 +30,7 @@ export function Text({
   ...rest
 }: TextProps & { variant?: TextVariant; color?: keyof Colors; weight?: TextStyle["fontWeight"] }) {
   const c = useColors();
-  const flat: TextStyle = StyleSheet.flatten([VARIANTS[variant], { color: c[color] }, style]);
+  const flat: TextStyle = StyleSheet.flatten([VARIANTS[variant], { color: c[color] }, style]) ?? {};
   const fontFamily = flat.fontFamily ?? fontFor(weight ?? flat.fontWeight);
   return <RNText {...rest} style={[flat, { fontFamily, fontWeight: undefined }]} />;
 }

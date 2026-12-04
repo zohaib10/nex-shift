@@ -4,7 +4,7 @@ import { Stack } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import * as SplashScreen from "expo-splash-screen";
 import { useFonts } from "expo-font";
-import { DarkTheme, DefaultTheme, ThemeProvider as NavigationTheme } from "@react-navigation/native";
+import { DarkTheme, DefaultTheme, ThemeProvider as NavigationTheme } from "expo-router/react-navigation";
 import { QueryClient, QueryClientProvider, focusManager } from "@tanstack/react-query";
 import { AuthProvider, useAuth } from "@/context/AuthContext";
 import { DARK, LIGHT } from "@/theme/colors";
