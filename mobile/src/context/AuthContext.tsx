@@ -37,6 +37,50 @@ async function syncProfile(): Promise<Profile | null> {
   return data.emailVerified ? data : null;
 }
 
+/** Email and password sign-in, then our profile. Signs back out and throws a SignInError if anything fails. */
+async function passwordSignIn(email: string, password: string): Promise<Profile> {
+  const { error } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
+  if (error) {
+    throw new SignInError(
+      error.code === "email_not_confirmed"
+        ? "Verify your email first. Open the link from your sign-up email, or sign in on the web to get a new code."
+        : "Incorrect email or password. Please try again."
+    );
+  }
+  try {
+    const p = await syncProfile();
+    if (!p) throw new SignInError("Verify your email first. Sign in on the web to get a verification code.");
+    return p;
+  } catch (e) {
+    await supabase.auth.signOut({ scope: "local" });
+    throw e instanceof SignInError ? e : new SignInError("Couldn't sign you in. Check your connection and try again.");
+  }
+}
+
+/** Google sign-in (or sign-up), then our profile. Null if they closed the browser. */
+async function googleSignIn(): Promise<Profile | null> {
+  try {
+    if (!(await googleFlow())) return null;
+  } catch (e) {
+    throw new SignInError(e instanceof GoogleSignInError ? e.message : "Couldn't sign in with Google. Try again.");
+  }
+  try {
+    // The first Google sign-in creates the account (backend /auth/sync), as on the web.
+    const p = await syncProfile();
+    if (!p) throw new SignInError("Couldn't finish signing you in with Google.");
+    return p;
+  } catch (e) {
+    await supabase.auth.signOut({ scope: "local" });
+    if (e instanceof SignInError) throw e;
+    const status = (e as AxiosError).response?.status;
+    throw new SignInError(
+      status === 409
+        ? "An account with this email already exists. Sign in with your email and password."
+        : "Couldn't sign you in. Check your connection and try again."
+    );
+  }
+}
+
 /**
  * Who is signed in. The Supabase session (kept on the device) authenticates
  * API calls; the profile is ours, from POST /auth/sync, as on the web.
@@ -82,62 +126,21 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const signIn = React.useCallback(async (email: string, password: string) => {
     interactive.current = true;
     try {
-      await passwordSignIn(email, password);
+      setProfile(await passwordSignIn(email, password));
     } finally {
       interactive.current = false;
     }
   }, []);
-
-  const passwordSignIn = async (email: string, password: string) => {
-    const { error } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
-    if (error) {
-      throw new SignInError(
-        error.code === "email_not_confirmed"
-          ? "Verify your email first. Open the link from your sign-up email, or sign in on the web to get a new code."
-          : "Incorrect email or password. Please try again."
-      );
-    }
-    try {
-      const p = await syncProfile();
-      if (!p) throw new SignInError("Verify your email first. Sign in on the web to get a verification code.");
-      setProfile(p);
-    } catch (e) {
-      await supabase.auth.signOut({ scope: "local" });
-      throw e instanceof SignInError ? e : new SignInError("Couldn't sign you in. Check your connection and try again.");
-    }
-  };
 
   const signInWithGoogle = React.useCallback(async () => {
     interactive.current = true;
     try {
-      await googleSignIn();
+      const p = await googleSignIn();
+      if (p) setProfile(p);
     } finally {
       interactive.current = false;
     }
   }, []);
-
-  const googleSignIn = async () => {
-    try {
-      if (!(await googleFlow())) return;
-    } catch (e) {
-      throw new SignInError(e instanceof GoogleSignInError ? e.message : "Couldn't sign in with Google. Try again.");
-    }
-    try {
-      // The first Google sign-in creates the account (backend /auth/sync), as on the web.
-      const p = await syncProfile();
-      if (!p) throw new SignInError("Couldn't finish signing you in with Google.");
-      setProfile(p);
-    } catch (e) {
-      await supabase.auth.signOut({ scope: "local" });
-      if (e instanceof SignInError) throw e;
-      const status = (e as AxiosError).response?.status;
-      throw new SignInError(
-        status === 409
-          ? "An account with this email already exists. Sign in with your email and password."
-          : "Couldn't sign you in. Check your connection and try again."
-      );
-    }
-  };
 
   const signOut = React.useCallback(async () => {
     await supabase.auth.signOut();

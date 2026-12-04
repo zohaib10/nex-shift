@@ -1,4 +1,4 @@
-import { View } from "react-native";
+import { View, type ColorValue } from "react-native";
 import { Tabs } from "expo-router";
 import { Feather } from "@expo/vector-icons";
 import { OrgProvider, useOrg } from "@/context/OrgContext";
@@ -19,8 +19,9 @@ export default function AppLayout() {
 
 type IconName = React.ComponentProps<typeof Feather>["name"];
 const icon = (name: IconName) =>
-  function TabIcon({ color, size }: { color: string; size: number }) {
-    return <Feather name={name} size={size - 3} color={color} />;
+  function TabIcon({ color, size }: { color: ColorValue; size: number }) {
+    // The tab bar passes our tint colours (strings); other ColorValue forms never reach here.
+    return <Feather name={name} size={size - 3} color={typeof color === "string" ? color : undefined} />;
   };
 
 /** Home, Schedule, Requests, Availability, Me. The header's right side switches location for managers. */

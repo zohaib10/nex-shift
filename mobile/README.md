@@ -4,6 +4,8 @@ The iOS and Android app. Conventions: [CLAUDE.md](CLAUDE.md).
 
 ## Run it locally
 
+Needs **Node 22.13+ or 24.3+** (Expo SDK 58). Check with `node -v`.
+
 1. Start the backend (`cd ../backend && npm run start:dev`, port 3001).
 2. Copy `.env.example` to `.env.local` and fill in the Supabase URL and anon key (the same as the web app's).
 3. `npm install`, then `npx expo start`:
