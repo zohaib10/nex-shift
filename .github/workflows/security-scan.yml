@@ -1,46 +1,72 @@
-name: Security Scan
+- name: Scan dependencies
+  shell: bash
+  run: |
+    result=0
+    found=0
 
-on:
-  pull_request:
-    branches: [main]
-  workflow_dispatch:
+    total_low=0
+    total_moderate=0
+    total_high=0
+    total_critical=0
+    total_all=0
 
-permissions:
-  contents: read
+    echo "## 🛡️ Nexshift Security Report" >> "$GITHUB_STEP_SUMMARY"
+    echo "" >> "$GITHUB_STEP_SUMMARY"
 
-jobs:
-  npm-audit:
-    name: NPM Vulnerability Scan
-    runs-on: ubuntu-latest
+    echo "| Project | Low | Moderate | High | Critical | Total |" >> "$GITHUB_STEP_SUMMARY"
+    echo "|---|---:|---:|---:|---:|---:|" >> "$GITHUB_STEP_SUMMARY"
 
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
+    while IFS= read -r -d '' file; do
+      found=1
+      project=$(dirname "$file")
 
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: "22"
+      echo "Scanning $project"
 
-      - name: Scan dependencies
-        shell: bash
-        run: |
-          result=0
-          found=0
+      report=$(cd "$project" && npm audit --json) || true
 
-          while IFS= read -r -d '' file; do
-            found=1
-            echo "Scanning $file"
-            (
-              cd "$(dirname "$file")"
-              npm audit --audit-level=high
-            ) || result=1
-          done < <(find . -name package-lock.json \
-            -not -path '*/node_modules/*' -print0)
-            
-          if [ "$found" -eq 0 ]; then
-            echo "No npm lockfiles found"
-            exit 1
-          fi
+      if ! echo "$report" | jq -e '.metadata.vulnerabilities.total | numbers' > /dev/null; then
+        echo "Audit failed for $project"
+        echo "| $project | - | - | - | - | Scan failed |" >> "$GITHUB_STEP_SUMMARY"
+        result=1
+        continue
+      fi
 
-          exit "$result"
+      low=$(echo "$report" | jq '.metadata.vulnerabilities.low')
+      moderate=$(echo "$report" | jq '.metadata.vulnerabilities.moderate')
+      high=$(echo "$report" | jq '.metadata.vulnerabilities.high')
+      critical=$(echo "$report" | jq '.metadata.vulnerabilities.critical')
+      total=$(echo "$report" | jq '.metadata.vulnerabilities.total')
+
+      echo "| $project | $low | $moderate | $high | $critical | $total |" >> "$GITHUB_STEP_SUMMARY"
+
+      total_low=$((total_low + low))
+      total_moderate=$((total_moderate + moderate))
+      total_high=$((total_high + high))
+      total_critical=$((total_critical + critical))
+      total_all=$((total_all + total))
+
+      if [ "$high" -gt 0 ] || [ "$critical" -gt 0 ]; then
+        result=1
+      fi
+
+      echo "$report"
+
+    done < <(find . -name package-lock.json \
+      -not -path '*/node_modules/*' -print0)
+
+    echo "| **Total** | **$total_low** | **$total_moderate** | **$total_high** | **$total_critical** | **$total_all** |" >> "$GITHUB_STEP_SUMMARY"
+
+    echo "" >> "$GITHUB_STEP_SUMMARY"
+
+    if [ "$found" -eq 0 ]; then
+      echo "❌ No npm lockfiles found" >> "$GITHUB_STEP_SUMMARY"
+      exit 1
+    fi
+
+    if [ "$result" -eq 0 ]; then
+      echo "✅ Security check passed" >> "$GITHUB_STEP_SUMMARY"
+    else
+      echo "❌ Security check failed" >> "$GITHUB_STEP_SUMMARY"
+    fi
+
+    exit "$result"
