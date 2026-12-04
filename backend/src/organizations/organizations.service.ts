@@ -5,12 +5,7 @@ import { resolveTimezone } from '../locations/timezones';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreateOrgDto } from './dto/create-org.dto';
 import { OrgAccessService } from './org-access.service';
-import {
-  isOrgAdmin,
-  normalizeLocationRole,
-  normalizeOrgRole,
-  type LocationRole,
-} from './roles';
+import { isOrgAdmin, normalizeLocationRole, normalizeOrgRole } from './roles';
 
 /** Organizations themselves: creating one (with promo codes) and listing the user's. */
 @Injectable()
@@ -173,7 +168,7 @@ export class OrganizationsService {
       const locations = isOrgAdmin(role)
         ? m.org.locations.map((l) => ({
             ...l,
-            role: 'manager' as LocationRole,
+            role: 'manager',
           }))
         : m.org.locations
             .filter((l) => locationRole.has(l.id))

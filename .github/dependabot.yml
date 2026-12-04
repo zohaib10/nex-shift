@@ -17,8 +17,20 @@ updates:
     commit-message:
       prefix: "chore(backend)"
     groups:
+      # Nest's packages must stay on one version (core 11.2 needs common 11.2),
+      # so they always move together, in their own PR.
+      nestjs:
+        patterns: ["@nestjs/*"]
       backend-minor-and-patch:
         update-types: ["minor", "patch"]
+    ignore:
+      # Nest 12 (and @nestjs/config 12) ship as ESM only; this backend builds
+      # to CommonJS. Upgrade deliberately, all @nestjs packages at once.
+      - dependency-name: "@nestjs/*"
+        update-types: ["version-update:semver-major"]
+      # ts-jest and typescript-eslint don't support TypeScript 7 yet.
+      - dependency-name: "typescript"
+        update-types: ["version-update:semver-major"]
 
   - package-ecosystem: "npm"
     directory: "/web"
@@ -31,6 +43,13 @@ updates:
     groups:
       web-minor-and-patch:
         update-types: ["minor", "patch"]
+    ignore:
+      # typescript-eslint doesn't support TypeScript 7 yet, and
+      # eslint-config-next's React / import / a11y plugins need ESLint 9.
+      - dependency-name: "typescript"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "eslint"
+        update-types: ["version-update:semver-major"]
 
   - package-ecosystem: "npm"
     directory: "/mobile"
@@ -43,31 +62,28 @@ updates:
     groups:
       mobile-minor-and-patch:
         update-types: ["minor", "patch"]
-    # Each Expo SDK pins the versions of Expo and React Native packages that
-    # work together. Take only their patch releases here; upgrade the SDK
-    # deliberately with `npx expo install expo@<next> --fix`.
+    # Each Expo SDK pins the exact versions of Expo, React and React Native
+    # packages that work together (`npx expo install --check` enforces it), so
+    # Dependabot leaves them alone entirely, patches included. Upgrade the SDK
+    # deliberately with `npx expo install expo@<next> --fix`. Security
+    # updates still arrive separately.
     ignore:
       - dependency-name: "expo"
-        update-types: ["version-update:semver-major", "version-update:semver-minor"]
       - dependency-name: "expo-*"
-        update-types: ["version-update:semver-major", "version-update:semver-minor"]
       - dependency-name: "@expo/*"
-        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+      - dependency-name: "react"
+      - dependency-name: "react-dom"
+      - dependency-name: "react-native"
+      - dependency-name: "react-native-*"
+      - dependency-name: "@react-native/*"
+      - dependency-name: "@react-native-async-storage/async-storage"
+      - dependency-name: "@react-native-community/datetimepicker"
+      - dependency-name: "@react-navigation/*"
+      - dependency-name: "@types/react"
+      - dependency-name: "eslint-config-expo"
+      - dependency-name: "typescript"
+      # eslint-config-expo's plugins need ESLint 9.
+      - dependency-name: "eslint"
+        update-types: ["version-update:semver-major"]
       - dependency-name: "@expo-google-fonts/*"
         update-types: ["version-update:semver-major"]
-      - dependency-name: "react-native"
-        update-types: ["version-update:semver-major", "version-update:semver-minor"]
-      - dependency-name: "react-native-*"
-        update-types: ["version-update:semver-major", "version-update:semver-minor"]
-      - dependency-name: "@react-native-*/*"
-        update-types: ["version-update:semver-major", "version-update:semver-minor"]
-      - dependency-name: "@react-native-async-storage/async-storage"
-        update-types: ["version-update:semver-major", "version-update:semver-minor"]
-      - dependency-name: "@react-native-community/datetimepicker"
-        update-types: ["version-update:semver-major", "version-update:semver-minor"]
-      - dependency-name: "react"
-        update-types: ["version-update:semver-major", "version-update:semver-minor"]
-      - dependency-name: "react-dom"
-        update-types: ["version-update:semver-major", "version-update:semver-minor"]
-      - dependency-name: "@types/react"
-        update-types: ["version-update:semver-major", "version-update:semver-minor"]

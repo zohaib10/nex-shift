@@ -14,11 +14,7 @@ import {
  * assigned   — newly given to them
  */
 export type ShiftChange =
-  | 'updated'
-  | 'cancelled'
-  | 'removed'
-  | 'unassigned'
-  | 'assigned';
+  'updated' | 'cancelled' | 'removed' | 'unassigned' | 'assigned';
 
 const COPY: Record<
   ShiftChange,
