@@ -31,6 +31,13 @@ updates:
       # ts-jest and typescript-eslint don't support TypeScript 7 yet.
       - dependency-name: "typescript"
         update-types: ["version-update:semver-major"]
+      # Prisma 7 moves the database URL to prisma.config.ts and needs a driver
+      # adapter (@prisma/adapter-pg): a migration, not a bump. prisma and
+      # @prisma/client must stay on the same version.
+      - dependency-name: "prisma"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "@prisma/client"
+        update-types: ["version-update:semver-major"]
 
   - package-ecosystem: "npm"
     directory: "/web"
