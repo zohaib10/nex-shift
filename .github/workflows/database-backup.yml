@@ -44,7 +44,7 @@ jobs:
           pg_restore --list "$BACKUP_FILE" > /dev/null
 
       - name: Authnticate with AWS
-        uses: aws-actions/configure-aws-credentials@v4
+        uses: aws-actions/configure-aws-credentials@v6.3.2
         with:
           role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
           aws-region: ${{ env.AWS_REGION }}
