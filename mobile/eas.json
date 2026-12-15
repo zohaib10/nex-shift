@@ -4,9 +4,19 @@
     "appVersionSource": "remote"
   },
   "build": {
+    "development": {
+      "developmentClient": true,
+      "distribution": "internal",
+      "environment": "development",
+      "ios": {
+        "simulator": false
+      }
+    },
     "preview": {
       "distribution": "internal",
-      "android": { "buildType": "apk" },
+      "android": {
+        "buildType": "apk"
+      },
       "env": {
         "EXPO_PUBLIC_API_URL": "https://REPLACE-with-your-deployed-api",
         "EXPO_PUBLIC_WEB_URL": "https://REPLACE-with-your-deployed-web-app"
@@ -14,10 +24,8 @@
     },
     "production": {
       "autoIncrement": true,
-      "env": {
-        "EXPO_PUBLIC_API_URL": "https://REPLACE-with-your-deployed-api",
-        "EXPO_PUBLIC_WEB_URL": "https://REPLACE-with-your-deployed-web-app"
-      }
+      "distribution": "store",
+      "environment": "production"
     }
   },
   "submit": {
