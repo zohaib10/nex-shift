@@ -3,6 +3,10 @@
 CLAUDE.md
 CLAUDE.local.md
 AGENTS.md
+# Any capitalisation (claude.md, Claude.md…): Linux and CI match case exactly.
+[Cc][Ll][Aa][Uu][Dd][Ee].md
+[Cc][Ll][Aa][Uu][Dd][Ee].[Ll][Oo][Cc][Aa][Ll].md
+[Aa][Gg][Ee][Nn][Tt][Ss].md
 
 # Generated docs (e.g. the system overview PDF), shared outside the repo
 docs/

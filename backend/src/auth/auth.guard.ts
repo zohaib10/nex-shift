@@ -9,6 +9,7 @@ import { Reflector } from '@nestjs/core';
 import { PrismaService } from '../prisma/prisma.service';
 import { SupabaseService } from '../supabase/supabase.service';
 import {
+  ALLOW_DELETION_PENDING_KEY,
   ALLOW_UNSYNCED_KEY,
   ALLOW_UNVERIFIED_KEY,
   IS_PUBLIC_KEY,
@@ -45,11 +46,27 @@ export class AuthGuard implements CanActivate {
       throw new UnauthorizedException('Invalid or expired access token');
     }
     req.supabaseUser = data.user;
+    req.accessToken = token;
 
     const user = await this.prisma.user.findUnique({
       where: { supabaseId: data.user.id },
     });
-    if (!user || user.deletedAt) {
+    if (user?.deletedAt) {
+      // Deletion has started: the account is anonymized and refused
+      // everywhere, even while the Supabase user (and so this token) still
+      // exists. Only the deletion route itself may run, to finish it.
+      if (
+        this.reflector.getAllAndOverride<boolean>(
+          ALLOW_DELETION_PENDING_KEY,
+          targets,
+        )
+      ) {
+        req.user = user;
+        return true;
+      }
+      throw new UnauthorizedException('Account not found');
+    }
+    if (!user) {
       if (
         this.reflector.getAllAndOverride<boolean>(ALLOW_UNSYNCED_KEY, targets)
       )

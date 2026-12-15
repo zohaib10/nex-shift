@@ -8,4 +8,6 @@ export interface AuthedRequest extends Request {
   user?: User;
   /** The Supabase auth user the access token belongs to. */
   supabaseUser?: SupabaseUser;
+  /** The verified access token. Never log it. */
+  accessToken?: string;
 }

@@ -20,7 +20,12 @@ model User {
   hiddenDashboardCards String[]  @default([])
   // When they first saved availability. Null = never set: treated as available any time.
   availabilitySetAt    DateTime?
+  // Account deletion (src/accounts/). deletedAt: deletion started; personal
+  // data is anonymized and every request is refused from then on.
+  // authDeletedAt: the Supabase auth user is gone too. Deletion is complete
+  // when authDeletedAt is set and no AppleCredential remains.
   deletedAt            DateTime?
+  authDeletedAt        DateTime?
   createdAt            DateTime  @default(now())
   updatedAt            DateTime  @updatedAt
 
@@ -36,8 +41,26 @@ model User {
   requestsDecided   ShiftRequest[]          @relation("RequestsDecided")
   availability      AvailabilityWindow[]
   unavailableDates  UnavailableDate[]
+  appleCredential   AppleCredential?
 
   @@map("users")
+}
+
+// The Sign in with Apple refresh token, kept only so it can be revoked when
+// the account is deleted (App Store rule). Encrypted with
+// APPLE_TOKEN_ENCRYPTION_KEY (src/apple/token-crypto.ts); never sent to clients
+// or logged. Replaced on each Apple sign-in, removed once revoked.
+model AppleCredential {
+  id           String   @id @default(uuid())
+  userId       String   @unique @map("user_id")
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  // Apple's stable user id (the token's `sub`), to match the Supabase identity.
+  appleSub     String   @map("apple_sub")
+  refreshToken String   @map("refresh_token")
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  @@map("apple_credentials")
 }
 
 // 6-digit code emailed at signup. Only the hash is stored. A new code

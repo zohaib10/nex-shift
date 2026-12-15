@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useForm } from "react-hook-form";
 import { ArrowRight, CheckCircle, Loader2, Lock, Mail } from "lucide-react";
 import { Heading } from "@/components/ui/Heading";
@@ -19,12 +19,16 @@ import { GoogleButton } from "./GoogleButton";
 import { usePendingInvite } from "@/features/invites/hooks/usePendingInvite";
 
 const BAD_LOGIN = "Incorrect email or password. Please try again.";
+// /auth/callback sends people here when confirming "it's you" came back as a
+// different Google account (lib/session.ts takeReauthMismatch).
+const REAUTH_MISMATCH = "You confirmed with a different account, so nothing was changed and you've been signed out. Sign in again with the account you started from.";
 
 export function LoginForm() {
   const router = useRouter();
+  const params = useSearchParams();
   const [showPw, setShowPw] = React.useState(false);
   const [remember, setRemember] = React.useState(false);
-  const [error, setError] = React.useState<string | null>(null);
+  const [error, setError] = React.useState<string | null>(params.get("reauth") === "mismatch" ? REAUTH_MISMATCH : null);
   const { register, handleSubmit, getValues, setValue, formState: { errors } } = useForm<LoginPayload>({ mode: "onSubmit" });
   const { mutate: loginUser, isPending } = useLogin();
 

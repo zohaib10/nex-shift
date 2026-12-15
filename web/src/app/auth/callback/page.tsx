@@ -3,7 +3,7 @@
 import React, { useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabase";
-import { postLoginPath, syncProfile } from "@/lib/session";
+import { logout, postLoginPath, syncProfile, takeReauthMismatch } from "@/lib/session";
 import { PageLoader } from "@/components/PageLoader";
 
 export default function AuthCallback() {
@@ -18,7 +18,15 @@ export default function AuthCallback() {
       if (done) return;
       done = true;
       try {
-        await syncProfile();
+        const profile = await syncProfile();
+        // Confirming it's them before a destructive action, but Google came
+        // back as a different account: don't carry on as that account.
+        if (takeReauthMismatch(profile.id)) {
+          postLoginPath(); // discard the saved return path
+          await logout({ local: true });
+          router.replace("/login?reauth=mismatch");
+          return;
+        }
         router.replace(postLoginPath());
       } catch (err) {
         console.error("Failed to sync user with backend:", err);

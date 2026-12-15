@@ -8,6 +8,7 @@ import {
   type ShiftChange,
 } from '../email/templates/shift-changed.email';
 import { shiftDeclinedEmail } from '../email/templates/shift-declined.email';
+import { shiftsOpenedEmail } from '../email/templates/shifts-opened.email';
 import type { EmailShiftLine } from '../email/templates/shift-lines';
 import { shiftRequestSubmittedEmail } from '../email/templates/shift-request-submitted.email';
 import { shiftSwapProposedEmail } from '../email/templates/shift-swap-proposed.email';
@@ -153,6 +154,39 @@ export class ShiftNotificationsService {
           shift: this.line(shift),
         }),
       );
+    }
+  }
+
+  /**
+   * Shifts left open because their assignee deleted their account: one email
+   * per location to its managers. Call after unassigning them.
+   */
+  async openedByAccountDeletion(shiftIds: string[]) {
+    if (!shiftIds.length) return;
+    const shifts = await this.prisma.shift.findMany({
+      where: { id: { in: shiftIds }, status: 'published' },
+      select: EMAIL_SHIFT_SELECT,
+      orderBy: { startsAt: 'asc' },
+    });
+    const byLocation = new Map<string, EmailShift[]>();
+    for (const s of shifts) {
+      byLocation.set(s.locationId, [
+        ...(byLocation.get(s.locationId) ?? []),
+        s,
+      ]);
+    }
+    for (const group of byLocation.values()) {
+      const recipients = await this.managersOf(group[0]);
+      for (const r of recipients) {
+        await this.trySend(
+          r.email,
+          shiftsOpenedEmail({
+            managerFirstName: r.firstName,
+            locationName: group[0].location.name,
+            shifts: group.map((s) => this.line(s)),
+          }),
+        );
+      }
     }
   }
 
