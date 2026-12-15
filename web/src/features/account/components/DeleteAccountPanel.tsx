@@ -1,7 +1,6 @@
 "use client";
 
 import * as React from "react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
 import { Loader2 } from "lucide-react";
@@ -12,7 +11,7 @@ import { ConfirmTextField } from "./ConfirmTextField";
 import { PanelActions } from "./PanelActions";
 import { ReauthPrompt } from "./ReauthPrompt";
 
-const RETURN_TO = "/dashboard/profile?delete=1";
+const RETURN_TO = "/dashboard/settings?delete=1";
 
 /**
  * Delete your account: what happens, anything blocking it (organizations
@@ -96,7 +95,7 @@ export function DeleteAccountPanel({ open, onClose, email }: { open: boolean; on
               <div className="rounded-[10px] border border-amber-500/40 bg-amber-500/10 p-[12px] space-y-[6px]">
                 <div className="text-[0.8rem] font-[600] text-tx">First, hand over or delete what you own</div>
                 <p className="text-[0.75rem] text-tx2">
-                  Every organization needs an owner. Transfer {owned.length === 1 ? "it" : "each one"} to an admin, or delete it, in Settings.
+                  Every organization needs an owner. Transfer {owned.length === 1 ? "it" : "each one"} to an admin, or delete it, in the organization&apos;s danger zone on this page{owned.length > 1 ? " (switch organization in the sidebar to reach each one)" : ""}.
                 </p>
                 <ul className="text-[0.75rem] text-tx space-y-[3px]">
                   {owned.map((o) => (
@@ -110,7 +109,13 @@ export function DeleteAccountPanel({ open, onClose, email }: { open: boolean; on
                     </li>
                   ))}
                 </ul>
-                <Link href="/dashboard/settings" className="inline-block text-[0.75rem] font-[600] text-acc">Open Settings →</Link>
+                <button
+                  type="button"
+                  onClick={close}
+                  className="text-[0.75rem] font-[600] text-acc bg-transparent border-none p-0 cursor-pointer"
+                >
+                  Close and go to the organization&apos;s danger zone ↓
+                </button>
               </div>
             )}
 
