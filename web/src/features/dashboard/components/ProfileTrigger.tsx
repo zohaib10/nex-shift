@@ -15,7 +15,7 @@ export function ProfileTrigger({ user }: { user: Partial<SessionUser> | null }) 
 
   return (
     <button
-      onClick={() => router.push("/dashboard/profile")}
+      onClick={() => router.push("/dashboard/settings")}
       className="flex w-full items-center gap-[10px] p-[5px_10px_5px_5px] rounded-[10px] border border-transparent bg-transparent outline-none cursor-pointer text-left transition-all duration-150 hover:bg-surf hover:border-brd2 focus-visible:border-acc"
     >
       <div className="w-[32px] h-[32px] rounded-full bg-gradient-to-br from-[#00D48A] to-[#2F6FFF] flex items-center justify-center text-[0.65rem] font-[600] text-[#07090E] border-[1.5px] border-[#00D48A]/20 shadow-[0_2px_8px_rgba(0,212,138,0.2)] shrink-0">

@@ -25,5 +25,5 @@ export const NAV_MAIN: NavEntry[] = [
 export const NAV_MANAGE: NavEntry[] = [
   { label: "Locations", icon: Building2, href: "/dashboard/locations", for: ["admin"], ready: true },
   { label: "Analytics", icon: BarChart3, href: "/dashboard/analytics", for: ["admin", "manager"] },
-  { label: "Settings", icon: Settings, href: "/dashboard/settings", for: ["admin", "manager"], ready: true },
+  { label: "Settings", icon: Settings, href: "/dashboard/settings", for: ["admin", "manager", "staff"], ready: true },
 ];

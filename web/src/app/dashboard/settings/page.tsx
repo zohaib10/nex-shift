@@ -3,12 +3,19 @@
 import { Suspense } from "react";
 import { useOrg } from "@/context/OrgContext";
 import { dashboardKind } from "@/lib/roles";
-import { Topbar } from "@/features/dashboard/components/Topbar";
-import { NoAccess } from "@/features/dashboard/components/NoAccess";
 import { FullPageSpinner } from "@/components/FullPageSpinner";
-import { DashboardSettings } from "@/features/settings/components/DashboardSettings";
+import { Topbar } from "@/features/dashboard/components/Topbar";
+import { AccountSettings } from "@/features/account/components/AccountSettings";
+import { AccountDangerZone } from "@/features/account/components/AccountDangerZone";
 import { OrganizationDangerZone } from "@/features/account/components/OrganizationDangerZone";
+import { DashboardSettings } from "@/features/settings/components/DashboardSettings";
 
+/**
+ * Settings, for everyone (people with no organization too): your account,
+ * the dashboard (admins and managers), the organization's danger zone
+ * (owners), then deleting your account last, so owners pass the
+ * organization steps first.
+ */
 export default function SettingsPage() {
   const { activeOrg } = useOrg();
 
@@ -16,16 +23,12 @@ export default function SettingsPage() {
     <>
       <Topbar title="Settings" />
       <div className="flex-1 overflow-y-auto p-[14px] md:p-[22px] space-y-[16px]">
-        {dashboardKind(activeOrg) !== "staff" ? (
-          <>
-            <DashboardSettings />
-            <Suspense fallback={<FullPageSpinner />}>
-              <OrganizationDangerZone />
-            </Suspense>
-          </>
-        ) : (
-          <NoAccess title="Nothing to set up yet" hint="Set when you can work on the Availability page." />
-        )}
+        <AccountSettings />
+        {dashboardKind(activeOrg) !== "staff" && <DashboardSettings />}
+        <Suspense fallback={<FullPageSpinner />}>
+          <OrganizationDangerZone />
+          <AccountDangerZone />
+        </Suspense>
       </div>
     </>
   );
