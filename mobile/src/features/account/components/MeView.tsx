@@ -1,3 +1,4 @@
+import * as React from "react";
 import { Linking, View } from "react-native";
 import Constants from "expo-constants";
 import { useAuth } from "@/context/AuthContext";
@@ -15,8 +16,9 @@ import { useColors } from "@/theme/useColors";
 import { useTheme, type ThemeMode } from "@/theme/ThemeContext";
 import { Segmented } from "@/components/ui/Segmented";
 import { LocationList } from "@/features/dashboard/components/LocationList";
+import { DeleteAccountSheet } from "./DeleteAccountSheet";
 
-/** Who you're signed in as, which organization you're looking at, and sign out. */
+/** Who you're signed in as, which organization you're looking at, sign out, and deleting the account. */
 export function MeView() {
   const c = useColors();
   const { profile, signOut } = useAuth();
@@ -25,6 +27,7 @@ export function MeView() {
   const name = profile ? `${profile.firstName} ${profile.lastName}`.trim() : "";
   const initials = name.split(" ").map((p) => p[0]).join("").slice(0, 2).toUpperCase();
   const managesSomething = activeOrg && dashboardKind(activeOrg) !== "staff";
+  const [deleting, setDeleting] = React.useState(false);
 
   return (
     <Screen>
@@ -71,7 +74,15 @@ export function MeView() {
         </Card>
       )}
 
-      <Button variant="danger" label="Sign out" icon="log-out" onPress={signOut} />
+      <Button variant="danger" label="Sign out" icon="log-out" onPress={() => signOut()} />
+
+      <SectionTitle title="Danger zone" hint="Permanent actions on your account" />
+      <Card style={{ gap: 8, borderColor: c.red }}>
+        <Text weight="600">Delete account</Text>
+        <Text variant="small" color="tx2">Permanently delete your account and personal data. Organizations you own must be transferred or deleted first.</Text>
+        <Button size="sm" variant="danger" icon="trash-2" label="Delete account" onPress={() => setDeleting(true)} style={{ alignSelf: "flex-start" }} />
+      </Card>
+      <DeleteAccountSheet visible={deleting} onClose={() => setDeleting(false)} />
       <Text variant="caption" color="tx3" style={{ textAlign: "center" }}>NexShift {Constants.expoConfig?.version}</Text>
     </Screen>
   );

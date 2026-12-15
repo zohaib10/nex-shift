@@ -12,18 +12,20 @@ import { TextField } from "@/components/ui/TextField";
 import { useColors } from "@/theme/useColors";
 import { NexShiftLogo } from "@/components/NexShiftLogo";
 import { ThemeToggle } from "@/components/ThemeToggle";
+import { AppleButton } from "./AppleButton";
 import { GoogleButton } from "./GoogleButton";
 import { OrDivider } from "./OrDivider";
 
-/** Email and password sign-in. Sign-up and password resets happen on the web. */
+/** Email and password, Google, or (on iOS) Apple sign-in. Email sign-up and password resets happen on the web. */
 export function LoginScreen() {
   const c = useColors();
-  const { signIn, signInWithGoogle } = useAuth();
+  const { signIn, signInWithGoogle, signInWithApple } = useAuth();
   const [email, setEmail] = React.useState("");
   const [password, setPassword] = React.useState("");
   const [showPw, setShowPw] = React.useState(false);
   const [busy, setBusy] = React.useState(false);
-  const [googleBusy, setGoogleBusy] = React.useState(false);
+  /** Which provider's sign-in is running, if any. */
+  const [providerBusy, setProviderBusy] = React.useState<"google" | "apple" | null>(null);
   const [error, setError] = React.useState<string | null>(null);
 
   async function submit() {
@@ -42,15 +44,15 @@ export function LoginScreen() {
     }
   }
 
-  async function google() {
-    setGoogleBusy(true);
+  async function withProvider(provider: "google" | "apple") {
+    setProviderBusy(provider);
     setError(null);
     try {
-      await signInWithGoogle();
+      await (provider === "google" ? signInWithGoogle() : signInWithApple());
     } catch (e) {
-      setError(e instanceof SignInError ? e.message : "Couldn't sign in with Google. Try again.");
+      setError(e instanceof SignInError ? e.message : "Couldn't sign you in. Try again.");
     } finally {
-      setGoogleBusy(false);
+      setProviderBusy(null);
     }
   }
 
@@ -104,16 +106,17 @@ export function LoginScreen() {
           </Field>
 
           <ErrorText message={error} />
-          <Button label="Sign in" onPress={submit} loading={busy} disabled={googleBusy} />
+          <Button label="Sign in" onPress={submit} loading={busy} disabled={!!providerBusy} />
           <OrDivider label="or continue with" />
-          <GoogleButton onPress={google} loading={googleBusy} disabled={busy} />
+          <AppleButton onPress={() => withProvider("apple")} loading={providerBusy === "apple"} disabled={busy || providerBusy === "google"} />
+          <GoogleButton onPress={() => withProvider("google")} loading={providerBusy === "google"} disabled={busy || providerBusy === "apple"} />
 
           <View style={{ alignItems: "center", gap: 12, marginTop: 4 }}>
             <Pressable onPress={() => Linking.openURL(`${WEB_URL}/forgot-password`)}>
               <Text variant="small" color="acc" weight="500">Forgot your password?</Text>
             </Pressable>
             <Text variant="small" color="tx2" style={{ textAlign: "center" }}>
-              New here? Continue with Google to create your account, or{" "}
+              New here? Continue with {Platform.OS === "ios" ? "Apple or Google" : "Google"} to create your account, or{" "}
               <Text variant="small" color="acc" weight="500" onPress={() => Linking.openURL(`${WEB_URL}/signup`)}>sign up with email on the web</Text>
               .
             </Text>

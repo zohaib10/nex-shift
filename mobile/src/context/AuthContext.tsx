@@ -3,6 +3,7 @@ import type { Session } from "@supabase/supabase-js";
 import { useQueryClient } from "@tanstack/react-query";
 import type { AxiosError } from "axios";
 import api from "@/lib/api";
+import { AppleSignInError, signInWithApple as appleFlow } from "@/features/auth/utils/apple";
 import { GoogleSignInError, signInWithGoogle as googleFlow } from "@/features/auth/utils/google";
 import { supabase } from "@/lib/supabase";
 
@@ -20,10 +21,14 @@ interface AuthValue {
   profile: Profile | null;
   /** True until we know whether someone is signed in. */
   loading: boolean;
-  signIn: (email: string, password: string) => Promise<void>;
-  /** Google sign-in or sign-up. Resolves without signing in if they closed the browser. */
-  signInWithGoogle: () => Promise<void>;
-  signOut: () => Promise<void>;
+  /** Each resolves the profile signed in to (null if they cancelled), e.g. to check a re-sign-in is the same person. */
+  signIn: (email: string, password: string) => Promise<Profile>;
+  /** Google sign-in or sign-up. Resolves null if they closed the browser. */
+  signInWithGoogle: () => Promise<Profile | null>;
+  /** Sign in with Apple (iOS), sign-in or sign-up. Resolves null if they cancelled. */
+  signInWithApple: () => Promise<Profile | null>;
+  /** `local`: forget the session on this device only, without asking Supabase (e.g. after the account is deleted). */
+  signOut: (options?: { local?: boolean }) => Promise<void>;
 }
 
 const AuthContext = React.createContext<AuthValue | null>(null);
@@ -35,6 +40,20 @@ export class SignInError extends Error {}
 async function syncProfile(): Promise<Profile | null> {
   const { data } = await api.post<Profile>("/auth/sync");
   return data.emailVerified ? data : null;
+}
+
+/**
+ * Hand Apple's one-time authorization code to the backend, which keeps a
+ * refresh token so Apple access can be revoked when the account is deleted
+ * (App Store rule). Never fails the sign-in: without it, deleting the account
+ * asks them to sign in with Apple again.
+ */
+async function saveAppleAuthorization(authorizationCode: string) {
+  try {
+    await api.post("/auth/apple/authorization", { authorizationCode });
+  } catch {
+    // Logged by the backend; nothing for the person to do now.
+  }
 }
 
 /** Email and password sign-in, then our profile. Signs back out and throws a SignInError if anything fails. */
@@ -57,17 +76,33 @@ async function passwordSignIn(email: string, password: string): Promise<Profile>
   }
 }
 
-/** Google sign-in (or sign-up), then our profile. Null if they closed the browser. */
-async function googleSignIn(): Promise<Profile | null> {
+/** What a provider flow returns: null if they cancelled. */
+type FlowResult = { appleAuthorizationCode?: string | null } | null;
+
+/**
+ * Google or Apple sign-in (or sign-up), then our profile. `flow` opens the
+ * provider and starts the Supabase session; it resolves null if they
+ * cancelled, and throws `flowError` with a message to show. Null if cancelled.
+ */
+async function providerSignIn(
+  provider: "Google" | "Apple",
+  flow: () => Promise<FlowResult>,
+  flowError: new (...args: never[]) => Error
+): Promise<Profile | null> {
+  let result: FlowResult;
   try {
-    if (!(await googleFlow())) return null;
+    result = await flow();
+    if (!result) return null;
   } catch (e) {
-    throw new SignInError(e instanceof GoogleSignInError ? e.message : "Couldn't sign in with Google. Try again.");
+    throw new SignInError(e instanceof flowError ? e.message : `Couldn't sign in with ${provider}. Try again.`);
   }
   try {
-    // The first Google sign-in creates the account (backend /auth/sync), as on the web.
+    // The first sign-in creates the account (backend /auth/sync), as on the web.
+    // Returning people (and an existing account Supabase linked by verified
+    // email) are found by their Supabase id, keeping their organizations.
     const p = await syncProfile();
-    if (!p) throw new SignInError("Couldn't finish signing you in with Google.");
+    if (!p) throw new SignInError(`Couldn't finish signing you in with ${provider}.`);
+    if (result.appleAuthorizationCode) await saveAppleAuthorization(result.appleAuthorizationCode);
     return p;
   } catch (e) {
     await supabase.auth.signOut({ scope: "local" });
@@ -81,6 +116,12 @@ async function googleSignIn(): Promise<Profile | null> {
   }
 }
 
+const googleResult = async (): Promise<FlowResult> => ((await googleFlow()) ? {} : null);
+const appleResult = async (): Promise<FlowResult> => {
+  const r = await appleFlow();
+  return r ? { appleAuthorizationCode: r.authorizationCode } : null;
+};
+
 /**
  * Who is signed in. The Supabase session (kept on the device) authenticates
  * API calls; the profile is ours, from POST /auth/sync, as on the web.
@@ -90,8 +131,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [session, setSession] = React.useState<Session | null | undefined>(undefined);
   const [profile, setProfile] = React.useState<Profile | null>(null);
   const [syncing, setSyncing] = React.useState(false);
-  // While signIn / signInWithGoogle run, they load the profile themselves; the
-  // restore effect below must not sync in parallel (a first Google sign-in
+  // While signIn / signInWithGoogle / signInWithApple run, they load the profile themselves; the
+  // restore effect below must not sync in parallel (a first Google or Apple sign-in
   // creates the account, and two creates at once would collide).
   const interactive = React.useRef(false);
 
@@ -126,29 +167,40 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const signIn = React.useCallback(async (email: string, password: string) => {
     interactive.current = true;
     try {
-      setProfile(await passwordSignIn(email, password));
+      const p = await passwordSignIn(email, password);
+      setProfile(p);
+      return p;
     } finally {
       interactive.current = false;
     }
   }, []);
 
-  const signInWithGoogle = React.useCallback(async () => {
+  const withProvider = React.useCallback(async (signInWith: () => Promise<Profile | null>) => {
     interactive.current = true;
     try {
-      const p = await googleSignIn();
+      const p = await signInWith();
       if (p) setProfile(p);
+      return p;
     } finally {
       interactive.current = false;
     }
   }, []);
+  const signInWithGoogle = React.useCallback(
+    () => withProvider(() => providerSignIn("Google", googleResult, GoogleSignInError)),
+    [withProvider]
+  );
+  const signInWithApple = React.useCallback(
+    () => withProvider(() => providerSignIn("Apple", appleResult, AppleSignInError)),
+    [withProvider]
+  );
 
-  const signOut = React.useCallback(async () => {
-    await supabase.auth.signOut();
+  const signOut = React.useCallback(async (options?: { local?: boolean }) => {
+    await supabase.auth.signOut(options?.local ? { scope: "local" } : undefined);
   }, []);
 
   const loading = session === undefined || (!!session && !profile && syncing);
   return (
-    <AuthContext.Provider value={{ session, profile: session ? profile : null, loading, signIn, signInWithGoogle, signOut }}>
+    <AuthContext.Provider value={{ session, profile: session ? profile : null, loading, signIn, signInWithGoogle, signInWithApple, signOut }}>
       {children}
     </AuthContext.Provider>
   );
