@@ -392,7 +392,12 @@ export class AuthService {
     const existing = await this.prisma.user.findUnique({
       where: { supabaseId: supabaseUser.id },
     });
-    if (existing) return this.toProfile(existing);
+    if (existing) {
+      // AuthGuard already refuses deleted accounts; never revive one here.
+      if (existing.deletedAt)
+        throw new UnauthorizedException('Account not found');
+      return this.toProfile(existing);
+    }
 
     const email = supabaseUser.email?.toLowerCase();
     if (!email || !supabaseUser.email_confirmed_at) {

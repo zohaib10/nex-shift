@@ -38,12 +38,21 @@ interface OrgContextValue {
   addLocationToOrg: (orgId: string, loc: OrgLocation) => void;
   /** After an edit: replaces the location's fields, keeping the user's role there. */
   updateLocationInOrg: (orgId: string, loc: Omit<OrgLocation, "role">) => void;
+  /** After an ownership transfer: the user's new role in that org. */
+  setOrgRole: (orgId: string, role: OrgRole) => void;
+  /** After deleting an org: drops it and switches to the next one, if any. */
+  removeOrg: (orgId: string) => void;
   isLoading: boolean;
   /** False when the user belongs to only one location (and isn't an admin). */
   showAllLocations: boolean;
 }
 
 const OrgContext = createContext<OrgContextValue | null>(null);
+
+/** Reopen this org after a full-page round trip (e.g. confirming with Google); OrgProvider picks it up once. */
+export function keepActiveOrgAcrossReload(orgId: string) {
+  try { sessionStorage.setItem("rosta_pending_org", orgId); } catch {}
+}
 
 export function OrgProvider({ children }: { children: React.ReactNode }) {
   const [orgs, setOrgs] = useState<UserOrg[]>([]);
@@ -99,6 +108,19 @@ export function OrgProvider({ children }: { children: React.ReactNode }) {
     );
   }, []);
 
+  const setOrgRole = useCallback((orgId: string, role: OrgRole) => {
+    setOrgs((prev) => prev.map((o) => (o.id === orgId ? { ...o, role } : o)));
+  }, []);
+
+  const removeOrg = useCallback((orgId: string) => {
+    setOrgs((prev) => {
+      const rest = prev.filter((o) => o.id !== orgId);
+      setActiveOrgIdState((active) => (active === orgId ? rest[0]?.id ?? null : active));
+      return rest;
+    });
+    setActiveLocId(null);
+  }, []);
+
   const activeOrg = orgs.find((o) => o.id === activeOrgId) ?? null;
 
   // Staff or managers at a single location have no "All Locations" view:
@@ -121,6 +143,8 @@ export function OrgProvider({ children }: { children: React.ReactNode }) {
         addOrg,
         addLocationToOrg,
         updateLocationInOrg,
+        setOrgRole,
+        removeOrg,
         isLoading,
         showAllLocations,
       }}

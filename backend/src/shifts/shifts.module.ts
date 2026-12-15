@@ -11,5 +11,6 @@ import { ShiftRequestsService } from './shift-requests.service';
   imports: [OrganizationsModule, AvailabilityModule],
   controllers: [ShiftsController, ShiftRequestsController],
   providers: [ShiftsService, ShiftNotificationsService, ShiftRequestsService],
+  exports: [ShiftNotificationsService],
 })
 export class ShiftsModule {}

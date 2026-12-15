@@ -1,6 +1,8 @@
 "use client";
 
+import { Suspense } from "react";
 import Link from "next/link";
+import { FullPageSpinner } from "@/components/FullPageSpinner";
 import { GuestGuard } from "@/components/GuestGuard";
 import { PublicHeader } from "@/components/PublicHeader";
 import { LoginShowcase } from "@/features/auth/components/LoginShowcase";
@@ -25,7 +27,9 @@ export default function Login() {
         <div className="flex-1 grid grid-cols-1 lg:grid-cols-2">
           <LoginShowcase />
           <div className="flex flex-col justify-center items-center py-12 px-6 sm:px-10 bg-bg transition-colors duration-300 relative z-20">
-            <LoginForm />
+            <Suspense fallback={<FullPageSpinner />}>
+              <LoginForm />
+            </Suspense>
           </div>
         </div>
       </main>

@@ -18,6 +18,16 @@ export function saveProfile(profile: Pick<SignupResponse, "id" | "firstName" | "
   );
 }
 
+/** The cached profile for display (empty before sign-in). */
+export function cachedProfile(): { id?: string; firstName?: string; lastName?: string; email?: string } {
+  if (typeof window === "undefined") return {};
+  try {
+    return JSON.parse(localStorage.getItem(PROFILE_KEY) || "{}") as { id?: string; firstName?: string; lastName?: string; email?: string };
+  } catch {
+    return {};
+  }
+}
+
 /** Fetch (or, after a first OAuth login, create) our profile for the current Supabase session. */
 export async function syncProfile(): Promise<SignupResponse> {
   const { data } = await api.post<SignupResponse>("/auth/sync");
@@ -52,13 +62,55 @@ export function pendingInviteToken(): string | null {
   try { return localStorage.getItem(PENDING_INVITE_KEY); } catch { return null; }
 }
 
-/** Where to go after logging in: back to a pending invite, else the dashboard. */
+// Where to land after a sign-in that leaves the page (Google), e.g. back to
+// the delete-account panel after confirming it's them. Same-site paths only.
+const RETURN_PATH_KEY = "rosta_return_path";
+
+export function saveReturnPath(path: string) {
+  if (!path.startsWith("/") || path.startsWith("//")) return;
+  try { sessionStorage.setItem(RETURN_PATH_KEY, path); } catch {}
+}
+
+function takeReturnPath(): string | null {
+  try {
+    const path = sessionStorage.getItem(RETURN_PATH_KEY);
+    sessionStorage.removeItem(RETURN_PATH_KEY);
+    return path && path.startsWith("/") && !path.startsWith("//") ? path : null;
+  } catch {
+    return null;
+  }
+}
+
+// Confirming "it's you" with Google leaves the page; if they pick another
+// Google account, the browser comes back signed in as someone else. The id
+// saved here lets /auth/callback notice and refuse to carry on.
+const REAUTH_USER_KEY = "rosta_reauth_user";
+
+export function expectReauthAs(userId: string) {
+  try { sessionStorage.setItem(REAUTH_USER_KEY, userId); } catch {}
+}
+
+/** True if a confirmation was pending and the account that came back isn't the one that started it. Clears it either way. */
+export function takeReauthMismatch(signedInUserId: string): boolean {
+  try {
+    const expected = sessionStorage.getItem(REAUTH_USER_KEY);
+    sessionStorage.removeItem(REAUTH_USER_KEY);
+    return !!expected && expected !== signedInUserId;
+  } catch {
+    return false;
+  }
+}
+
+/** Where to go after logging in: a saved return path, a pending invite, else the dashboard. */
 export function postLoginPath(): string {
+  const returnTo = takeReturnPath();
+  if (returnTo) return returnTo;
   const token = pendingInviteToken();
   return token ? `/invite?token=${encodeURIComponent(token)}` : "/dashboard";
 }
 
-export async function logout() {
+/** `local`: forget the session in this browser only, without asking Supabase (e.g. after the account is deleted). */
+export async function logout(options?: { local?: boolean }) {
   localStorage.removeItem(PROFILE_KEY);
-  await supabase.auth.signOut();
+  await supabase.auth.signOut(options?.local ? { scope: "local" } : undefined);
 }

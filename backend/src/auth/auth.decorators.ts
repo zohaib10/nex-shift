@@ -22,6 +22,21 @@ export const ALLOW_UNVERIFIED_KEY = 'allowUnverified';
 /** Route is usable before the user has verified their email. */
 export const AllowUnverified = () => SetMetadata(ALLOW_UNVERIFIED_KEY, true);
 
+export const ALLOW_DELETION_PENDING_KEY = 'allowDeletionPending';
+/**
+ * Route stays usable for an account whose deletion has started but not
+ * finished (only DELETE /auth/me, so a client can retry it). Every other
+ * route refuses such an account.
+ */
+export const AllowDeletionPending = () =>
+  SetMetadata(ALLOW_DELETION_PENDING_KEY, true);
+
+/** The raw access token, for reading claims such as when the session signed in. */
+export const CurrentAccessToken = createParamDecorator(
+  (_: unknown, ctx: ExecutionContext): string =>
+    ctx.switchToHttp().getRequest<AuthedRequest>().accessToken!,
+);
+
 /** Our own DB user for the verified access token. */
 export const CurrentUser = createParamDecorator(
   (_: unknown, ctx: ExecutionContext): User =>
