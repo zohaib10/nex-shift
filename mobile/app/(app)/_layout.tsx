@@ -5,9 +5,10 @@ import { useColors } from "@/theme/useColors";
 import { fontFor } from "@/theme/fonts";
 
 /**
- * Signed in: the tabs, plus full-screen pages above them: setting up an
- * organization, and managing its locations, team and positions. Push
- * notifications register and open their screens from here.
+ * Signed in: the tabs, plus full-screen pages above them, opened from Me:
+ * setting up an organization, its settings, locations and team (members,
+ * invitations, positions), and the person's own settings. Each has a back
+ * button. Push notifications register and open their screens from here.
  */
 export default function AppLayout() {
   const c = useColors();
@@ -26,9 +27,16 @@ export default function AppLayout() {
       >
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
         <Stack.Screen name="onboarding" options={{ title: "Set up your organization", presentation: "modal" }} />
-        <Stack.Screen name="locations" options={{ title: "Locations" }} />
-        <Stack.Screen name="team" options={{ title: "Team" }} />
-        <Stack.Screen name="positions" options={{ title: "Positions" }} />
+        <Stack.Screen name="settings/organization" options={{ title: "Organization settings" }} />
+        <Stack.Screen name="locations/index" options={{ title: "Locations" }} />
+        <Stack.Screen name="locations/[id]" options={{ title: "Location details" }} />
+        <Stack.Screen name="team/index" options={{ title: "Team" }} />
+        <Stack.Screen name="team/members" options={{ title: "Team members" }} />
+        <Stack.Screen name="team/invitations" options={{ title: "Invitations" }} />
+        <Stack.Screen name="team/positions" options={{ title: "Positions" }} />
+        <Stack.Screen name="settings/personal" options={{ title: "Personal information" }} />
+        <Stack.Screen name="settings/account" options={{ title: "Account and security" }} />
+        <Stack.Screen name="settings/notifications" options={{ title: "Notifications" }} />
       </Stack>
     </OrgProvider>
   );

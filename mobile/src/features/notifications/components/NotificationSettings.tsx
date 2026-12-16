@@ -1,25 +1,33 @@
 import * as React from "react";
-import { AppState, Linking, Switch, View } from "react-native";
+import { AppState, Linking, Switch } from "react-native";
+import { Feather } from "@expo/vector-icons";
 import { useOrg } from "@/context/OrgContext";
 import { dashboardKind } from "@/lib/roles";
-import { PUSH_CATEGORIES, PUSH_CATEGORY_INFO } from "@/lib/preferences";
+import { PUSH_CATEGORY_INFO, type PushCategory } from "@/lib/preferences";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
-import { SectionTitle } from "@/components/ui/States";
+import { MenuCard } from "@/components/ui/MenuCard";
+import { MenuRow } from "@/components/ui/MenuRow";
+import { Screen } from "@/components/ui/Screen";
+import { ErrorText, SectionTitle } from "@/components/ui/States";
 import { Text } from "@/components/ui/Text";
 import { useColors } from "@/theme/useColors";
 import { useMutedPushCategories } from "../hooks/useNotificationSettings";
 import { askPushPermission, pushPermission, registerThisDevice, type PushPermission } from "../utils/push";
 
+const ICONS: Record<PushCategory, React.ComponentProps<typeof Feather>["name"]> = { schedule: "calendar", requests: "repeat", manager: "bell" };
+
 /**
  * Me → Notifications: whether this phone may show them (with a way to turn
- * them on), and which kinds the person wants, on every phone. Manager alerts
- * show only to people who manage somewhere. Emails are unaffected.
+ * them on), and which kinds the person wants, saved on them so every phone
+ * follows. Manager alerts show only to people who manage somewhere. Emails
+ * are unaffected. Changing a switch never registers the phone again; only
+ * turning notifications on here does, once.
  */
 export function NotificationSettings() {
   const c = useColors();
   const { orgs } = useOrg();
-  const { ready, isMuted, setMuted } = useMutedPushCategories();
+  const { ready, isMuted, setMuted, error } = useMutedPushCategories();
   const [permission, setPermission] = React.useState<PushPermission | null>(null);
   const managesSomewhere = orgs.some((o) => dashboardKind(o) !== "staff");
 
@@ -41,14 +49,30 @@ export function NotificationSettings() {
     if (next === "granted") await registerThisDevice().catch(() => undefined);
   }
 
-  const categories = PUSH_CATEGORIES.filter((cat) => !PUSH_CATEGORY_INFO[cat].managersOnly || managesSomewhere);
+  const row = (cat: PushCategory) => (
+    <MenuRow
+      key={cat}
+      icon={ICONS[cat]}
+      label={PUSH_CATEGORY_INFO[cat].label}
+      hint={PUSH_CATEGORY_INFO[cat].hint}
+      right={
+        <Switch
+          value={ready && !isMuted(cat)}
+          onValueChange={(on) => setMuted(cat, !on)}
+          disabled={!ready}
+          trackColor={{ true: c.acc, false: c.brd2 }}
+          accessibilityLabel={PUSH_CATEGORY_INFO[cat].label}
+        />
+      }
+    />
+  );
 
   return (
-    <>
-      <SectionTitle title="Notifications" hint="On this phone and any other you sign in on" />
+    <Screen>
+      <Text color="tx2">Choose which push notifications you receive from NexShift. Emails aren&apos;t affected.</Text>
       {permission && permission !== "granted" && (
-        <Card style={{ gap: 8 }}>
-          <Text weight="600">{permission === "unavailable" ? "Not available here" : "Notifications are off"}</Text>
+        <Card style={{ gap: 8, borderColor: c.amber }}>
+          <Text weight="600">{permission === "unavailable" ? "Not available here" : "Notifications are off on this phone"}</Text>
           <Text variant="small" color="tx2">
             {permission === "unavailable"
               ? "Push notifications need a real phone; simulators can't receive them."
@@ -61,23 +85,22 @@ export function NotificationSettings() {
           )}
         </Card>
       )}
-      <Card padded={false}>
-        {categories.map((cat, i) => (
-          <View key={cat} style={{ flexDirection: "row", alignItems: "center", gap: 12, padding: 14, borderTopWidth: i ? 1 : 0, borderTopColor: c.brd }}>
-            <View style={{ flex: 1 }}>
-              <Text weight="500">{PUSH_CATEGORY_INFO[cat].label}</Text>
-              <Text variant="caption" color="tx2">{PUSH_CATEGORY_INFO[cat].hint}</Text>
-            </View>
-            <Switch
-              value={ready && !isMuted(cat)}
-              onValueChange={(on) => setMuted(cat, !on)}
-              disabled={!ready}
-              trackColor={{ true: c.acc, false: c.brd2 }}
-              accessibilityLabel={PUSH_CATEGORY_INFO[cat].label}
-            />
-          </View>
-        ))}
-      </Card>
-    </>
+
+      <SectionTitle title="Personal notifications" />
+      <MenuCard>
+        {row("schedule")}
+        {row("requests")}
+      </MenuCard>
+
+      {managesSomewhere && (
+        <>
+          <SectionTitle title="Management notifications" />
+          <MenuCard>{row("manager")}</MenuCard>
+        </>
+      )}
+
+      <ErrorText message={error ? "Couldn't save that change, so it was undone. Check your connection and try again." : null} />
+      <Text variant="caption" color="tx3">Your choices are saved automatically and apply on every phone you sign in on.</Text>
+    </Screen>
   );
 }
