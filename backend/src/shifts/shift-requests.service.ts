@@ -280,6 +280,7 @@ export class ShiftRequestsService {
     });
     this.logRequest('coworker agreed', accepted, actor.id);
     await this.notify.requestSubmitted(r.id);
+    await this.notify.swapAgreed(r.id);
     return accepted;
   }
 

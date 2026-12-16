@@ -17,6 +17,7 @@ import { ShiftsModule } from './shifts/shifts.module';
 import { AvailabilityModule } from './availability/availability.module';
 import { AppleModule } from './apple/apple.module';
 import { AccountsModule } from './accounts/accounts.module';
+import { PushModule } from './push/push.module';
 import { RequestLoggerMiddleware } from './common/request-logger.middleware';
 
 @Module({
@@ -37,6 +38,7 @@ import { RequestLoggerMiddleware } from './common/request-logger.middleware';
     AvailabilityModule,
     AppleModule,
     AccountsModule,
+    PushModule,
   ],
 })
 export class AppModule implements NestModule {

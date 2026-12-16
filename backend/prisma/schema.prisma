@@ -18,6 +18,8 @@ model User {
   phoneVerified        Boolean   @default(false)
   // Dashboard cards the user has hidden (see src/auth/preferences.ts)
   hiddenDashboardCards String[]  @default([])
+  // Push notification categories they've turned off (see src/auth/preferences.ts)
+  mutedPushCategories  String[]  @default([])
   // When they first saved availability. Null = never set: treated as available any time.
   availabilitySetAt    DateTime?
   // Account deletion (src/accounts/). deletedAt: deletion started; personal
@@ -42,6 +44,7 @@ model User {
   availability      AvailabilityWindow[]
   unavailableDates  UnavailableDate[]
   appleCredential   AppleCredential?
+  pushDevices       PushDevice[]
 
   @@map("users")
 }
@@ -79,6 +82,9 @@ model EmailVerificationCode {
   @@map("email_verification_codes")
 }
 
+// A password reset, by emailed link (`token`, for the web) or by the 6-digit
+// code in the same email (`codeHash`, for the app). Only the code's hash is
+// stored; 5 wrong codes burn the reset. A new reset invalidates older ones.
 model PasswordResetToken {
   id        String    @id @default(uuid())
   token     String    @unique
@@ -87,6 +93,8 @@ model PasswordResetToken {
   expiresAt DateTime
   usedAt    DateTime?
   createdAt DateTime  @default(now())
+  codeHash  String?   @map("code_hash")
+  attempts  Int       @default(0)
 
   @@map("password_reset_tokens")
 }
@@ -360,4 +368,22 @@ model ShiftRequest {
   @@index([shiftId])
   @@index([targetShiftId])
   @@map("shift_requests")
+}
+
+// A phone that receives push notifications for a user: its Expo push token
+// (Expo delivers through Apple's and Google's services). Registered by the
+// app after sign-in, removed on sign-out, when Expo says the token is dead,
+// and with the account. One row per token: a phone that switches account
+// moves to the new user. See src/push/.
+model PushDevice {
+  id         String   @id @default(uuid())
+  userId     String   @map("user_id")
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  token      String   @unique
+  platform   String // ios | android
+  lastSeenAt DateTime @default(now()) @map("last_seen_at")
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  @@index([userId])
+  @@map("push_devices")
 }

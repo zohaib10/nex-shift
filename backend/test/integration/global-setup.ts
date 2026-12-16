@@ -1,5 +1,5 @@
 import { execFileSync } from 'child_process';
-import { mkdtempSync, writeFileSync } from 'fs';
+import { mkdtempSync, readdirSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import {
@@ -11,8 +11,8 @@ import {
 
 /**
  * Creates a fresh local database the way production will get there: the
- * schema from before account deletion, then the reviewed migration
- * (prisma/sql/2026-12-14-account-deletion.sql). Fails if the result doesn't
+ * schema from before account deletion, then every reviewed production
+ * migration in prisma/sql/, oldest first. Fails if the result doesn't
  * match prisma/schema.prisma.
  */
 export default function globalSetup() {
@@ -63,7 +63,13 @@ export default function globalSetup() {
       { stdio: 'pipe' },
     );
   psql(beforeSql);
-  psql(join(backend, 'prisma', 'sql', '2026-12-14-account-deletion.sql'));
+  // Every reviewed production migration, oldest first (they're named by date).
+  const sqlDir = join(backend, 'prisma', 'sql');
+  for (const file of readdirSync(sqlDir)
+    .filter((f) => f.endsWith('.sql'))
+    .sort()) {
+    psql(join(sqlDir, file));
+  }
 
   // Exit code 0 = no difference from the schema the code is built against.
   execFileSync(

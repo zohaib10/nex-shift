@@ -10,8 +10,11 @@ import { AuthProvider, useAuth } from "@/context/AuthContext";
 import { DARK, LIGHT } from "@/theme/colors";
 import { FONT_FILES, fontFor } from "@/theme/fonts";
 import { ThemeProvider, useTheme } from "@/theme/ThemeContext";
+import { configureNotifications } from "@/features/notifications/utils/push";
 
 void SplashScreen.preventAutoHideAsync();
+// How notifications show while the app is open, and Android's channel.
+configureNotifications();
 
 const queryClient = new QueryClient({
   defaultOptions: { queries: { retry: 1, staleTime: 30_000 } },
@@ -32,7 +35,7 @@ export default function RootLayout() {
   );
 }
 
-/** Signed out: the login screen. Signed in: the tabs. Waits on the splash for fonts, theme and session. */
+/** Signed out: login, sign-up, the email code, password reset (request, then code). Signed in: the app. Waits on the splash for fonts, theme and session. */
 function Navigation() {
   const { profile, loading } = useAuth();
   const { scheme, ready: themeReady } = useTheme();
@@ -66,6 +69,10 @@ function Navigation() {
         </Stack.Protected>
         <Stack.Protected guard={!profile}>
           <Stack.Screen name="login" />
+          <Stack.Screen name="signup" />
+          <Stack.Screen name="verify-email" />
+          <Stack.Screen name="forgot-password" />
+          <Stack.Screen name="reset-password" />
         </Stack.Protected>
       </Stack>
     </NavigationTheme>

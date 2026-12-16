@@ -1,67 +1,35 @@
-import { View, type ColorValue } from "react-native";
-import { Tabs } from "expo-router";
-import { Feather } from "@expo/vector-icons";
-import { OrgProvider, useOrg } from "@/context/OrgContext";
-import { useShiftRequests } from "@/features/requests/hooks/useShiftRequests";
-import { useAuth } from "@/context/AuthContext";
-import { managedLocations } from "@/lib/roles";
-import { LocationSwitcher } from "@/features/dashboard/components/LocationSwitcher";
+import { Stack } from "expo-router";
+import { OrgProvider } from "@/context/OrgContext";
+import { PushNotifications } from "@/features/notifications/components/PushNotifications";
 import { useColors } from "@/theme/useColors";
 import { fontFor } from "@/theme/fonts";
 
+/**
+ * Signed in: the tabs, plus full-screen pages above them: setting up an
+ * organization, and managing its locations, team and positions. Push
+ * notifications register and open their screens from here.
+ */
 export default function AppLayout() {
+  const c = useColors();
   return (
     <OrgProvider>
-      <AppTabs />
+      <PushNotifications />
+      <Stack
+        screenOptions={{
+          headerStyle: { backgroundColor: c.surf },
+          headerShadowVisible: false,
+          headerTintColor: c.acc,
+          headerTitleStyle: { color: c.tx, fontFamily: fontFor("600") },
+          headerBackButtonDisplayMode: "minimal",
+          contentStyle: { backgroundColor: c.bg },
+        }}
+      >
+        <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+        <Stack.Screen name="onboarding" options={{ title: "Set up your organization", presentation: "modal" }} />
+        <Stack.Screen name="locations" options={{ title: "Locations" }} />
+        <Stack.Screen name="team" options={{ title: "Team" }} />
+        <Stack.Screen name="positions" options={{ title: "Positions" }} />
+      </Stack>
     </OrgProvider>
-  );
-}
-
-type IconName = React.ComponentProps<typeof Feather>["name"];
-const icon = (name: IconName) =>
-  function TabIcon({ color, size }: { color: ColorValue; size: number }) {
-    // The tab bar passes our tint colours (strings); other ColorValue forms never reach here.
-    return <Feather name={name} size={size - 3} color={typeof color === "string" ? color : undefined} />;
-  };
-
-/** Home, Schedule, Requests, Availability, Me. The header's right side switches location for managers. */
-function AppTabs() {
-  const c = useColors();
-  const { activeOrg } = useOrg();
-  const { profile } = useAuth();
-  const { data: requests = [] } = useShiftRequests(activeOrg?.id ?? null);
-  const managed = new Set(managedLocations(activeOrg).map((l) => l.id));
-  // Waiting on this person: swaps they're asked into, and requests at locations they manage.
-  const waiting = requests.filter(
-    (r) => (r.status === "awaiting_coworker" && r.targetUser?.id === profile?.id) || (r.status === "pending" && managed.has(r.locationId))
-  ).length;
-
-  return (
-    <Tabs
-      screenOptions={{
-        tabBarActiveTintColor: c.acc,
-        tabBarInactiveTintColor: c.tx3,
-        tabBarStyle: { backgroundColor: c.surf, borderTopColor: c.brd },
-        headerStyle: { backgroundColor: c.surf },
-        headerShadowVisible: false,
-        headerTitleStyle: { color: c.tx, fontFamily: fontFor("600") },
-        tabBarLabelStyle: { fontFamily: fontFor("500"), fontSize: 11 },
-        // Location, for people at several. The theme is chosen under Me.
-        headerRight: () => (
-          <View style={{ marginRight: 14 }}>
-            <LocationSwitcher />
-          </View>
-        ),
-      }}
-    >
-      <Tabs.Screen name="index" options={{ title: "Home", tabBarIcon: icon("home") }} />
-      <Tabs.Screen name="schedule" options={{ title: "Schedule", tabBarIcon: icon("calendar") }} />
-      <Tabs.Screen
-        name="requests"
-        options={{ title: "Requests", tabBarIcon: icon("repeat"), tabBarBadge: waiting || undefined, tabBarBadgeStyle: { backgroundColor: c.amber, color: c.onAcc, fontFamily: fontFor("600") } }}
-      />
-      <Tabs.Screen name="availability" options={{ title: "Availability", tabBarIcon: icon("clock") }} />
-      <Tabs.Screen name="me" options={{ title: "Me", tabBarIcon: icon("user") }} />
-    </Tabs>
   );
 }

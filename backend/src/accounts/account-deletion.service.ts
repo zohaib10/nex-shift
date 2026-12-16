@@ -313,6 +313,8 @@ export class AccountDeletionService
         await tx.unavailableDate.deleteMany({ where: { userId } });
         await tx.emailVerificationCode.deleteMany({ where: { userId } });
         await tx.passwordResetToken.deleteMany({ where: { userId } });
+        // No more notifications to this person's phones.
+        await tx.pushDevice.deleteMany({ where: { userId } });
         // The invites they accepted keep their history, not their address.
         await tx.memberRequest.updateMany({
           where: { acceptedByUserId: userId },

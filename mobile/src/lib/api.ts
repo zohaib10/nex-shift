@@ -17,13 +17,24 @@ api.interceptors.request.use(async (config) => {
   return config;
 });
 
-// 401: the session is gone or revoked. 403 EMAIL_NOT_VERIFIED: not verified yet.
-// Either way sign out locally; AuthContext sees it and shows the login screen.
+/** Runs before the app signs itself out on a 403 EMAIL_NOT_VERIFIED, while the session still works. Set by AuthContext. */
+let beforeUnverifiedSignOut: () => Promise<void> = () => Promise.resolve();
+export function onBeforeUnverifiedSignOut(fn: () => Promise<void>) {
+  beforeUnverifiedSignOut = fn;
+}
+
+// 401: the session is gone or revoked. 403 EMAIL_NOT_VERIFIED: not verified yet
+// (the session still works, so AuthContext's hook can tidy up first). Either
+// way sign out locally; AuthContext sees it and shows the login screen.
 api.interceptors.response.use(
   (res) => res,
   async (error: AxiosError<{ code?: string }>) => {
     const status = error.response?.status;
-    if (status === 401 || (status === 403 && error.response?.data?.code === "EMAIL_NOT_VERIFIED")) {
+    // Removing a phone at sign-out must not start another sign-out.
+    if (error.config?.url?.includes("/auth/me/push-devices")) return Promise.reject(error);
+    const unverified = status === 403 && error.response?.data?.code === "EMAIL_NOT_VERIFIED";
+    if (status === 401 || unverified) {
+      if (unverified) await beforeUnverifiedSignOut();
       await supabase.auth.signOut({ scope: "local" });
     }
     return Promise.reject(error);

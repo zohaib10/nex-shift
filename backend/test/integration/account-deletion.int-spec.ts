@@ -53,6 +53,10 @@ function guardContext(flags: Record<string, boolean> = {}) {
   return { ctx, req };
 }
 
+/** How many times a mock was called with `id` as its first argument. */
+const callsFor = (fn: jest.Mock, id: string) =>
+  fn.mock.calls.filter((call: unknown[]) => call[0] === id).length;
+
 describe('Account deletion on real Postgres', () => {
   const db = testPrisma();
   let s: ReturnType<typeof makeServices>;
@@ -326,7 +330,8 @@ describe('Account deletion on real Postgres', () => {
       u = await db.user.findUniqueOrThrow({ where: { id: c.staff.id } });
       expect(u.authDeletedAt).toBeInstanceOf(Date);
       expect(u.supabaseId).toBe(`deleted:${c.staff.id}`);
-      expect(s.supabase.deleteUser).toHaveBeenCalledTimes(2);
+      // Other tests may leave pending deletions the sweep also finishes; count this user's.
+      expect(callsFor(s.supabase.deleteUser, c.staff.supabaseId)).toBe(2);
 
       // Nothing left to do for this user.
       s.supabase.deleteUser.mockClear();
@@ -400,7 +405,7 @@ describe('Account deletion on real Postgres', () => {
         await db.appleCredential.count({ where: { userId: c.staff.id } }),
       ).toBe(0);
       expect(logs.events()).toContain('account.apple_revoked');
-      expect(s.supabase.deleteUser).toHaveBeenCalledTimes(1); // not repeated by the sweep
+      expect(callsFor(s.supabase.deleteUser, c.staff.supabaseId)).toBe(1); // not repeated by the sweep
     });
 
     it('an Apple user with no stored token must sign in with Apple again', async () => {
