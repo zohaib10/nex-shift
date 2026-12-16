@@ -54,7 +54,8 @@ export default function AppTabs() {
         options={{ title: "Requests", tabBarIcon: icon("repeat"), tabBarBadge: waiting || undefined, tabBarBadgeStyle: { backgroundColor: c.amber, color: c.onAcc, fontFamily: fontFor("600") } }}
       />
       <Tabs.Screen name="availability" options={{ title: "Availability", tabBarIcon: icon("clock") }} />
-      <Tabs.Screen name="me" options={{ title: "Me", tabBarIcon: icon("user") }} />
+      {/* Me is about the person and their organization, not a location: no switcher. */}
+      <Tabs.Screen name="me" options={{ title: "Me", tabBarIcon: icon("user"), headerRight: () => null }} />
     </Tabs>
   );
 }

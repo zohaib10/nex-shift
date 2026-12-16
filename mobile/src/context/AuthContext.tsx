@@ -13,6 +13,8 @@ export interface Profile {
   firstName: string;
   lastName: string;
   email: string;
+  /** Given at sign-up; empty for Google and Apple sign-ups. */
+  phoneNumber?: string | null;
   emailVerified: boolean;
 }
 

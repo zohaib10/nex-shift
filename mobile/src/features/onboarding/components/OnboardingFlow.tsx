@@ -66,7 +66,7 @@ export function OnboardingFlow() {
   if (created) {
     return (
       <Screen>
-        <EmptyState icon="check-circle" title={`${created.name} is ready`} hint="Add opening hours, positions and your team from Me → Manage." />
+        <EmptyState icon="check-circle" title={`${created.name} is ready`} hint="Add opening hours, positions and your team from Me → Management." />
         {created.failedInvites.length > 0 && (
           <Card style={{ gap: 4 }}>
             <Text weight="600">Some invites didn&apos;t send</Text>

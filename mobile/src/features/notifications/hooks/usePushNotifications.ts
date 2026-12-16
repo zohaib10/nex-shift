@@ -2,7 +2,7 @@ import * as React from "react";
 import { router, type Href } from "expo-router";
 import * as Notifications from "expo-notifications";
 import { useOrg } from "@/context/OrgContext";
-import { askPushPermission, isForSignedInUser, pushPermission, registerThisDevice } from "../utils/push";
+import { askPushPermission, isForSignedInUser, onDeviceTokenChanged, pushPermission, registerThisDevice } from "../utils/push";
 
 /** Where a notification may open: the tabs. Anything else from a payload is ignored. */
 const TAP_ROUTES = ["/", "/schedule", "/requests", "/availability", "/me"];
@@ -24,8 +24,10 @@ export function usePushNotifications() {
     })().catch(() => {
       // No token (e.g. offline): the next launch tries again.
     });
-    const sub = Notifications.addPushTokenListener(() => {
-      void registerThisDevice().catch(() => undefined);
+    // A real rotation of the token. Never call registerThisDevice here: asking
+    // the OS for the token fires this event again (a loop).
+    const sub = Notifications.addPushTokenListener((device) => {
+      void onDeviceTokenChanged(device).catch(() => undefined);
     });
     return () => sub.remove();
   }, []);

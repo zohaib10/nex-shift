@@ -1,85 +1,72 @@
 import * as React from "react";
 import { View } from "react-native";
 import Constants from "expo-constants";
+import { router } from "expo-router";
 import { useAuth } from "@/context/AuthContext";
-import { useOrg } from "@/context/OrgContext";
-import { ORG_ROLE_LABEL } from "@/lib/roles";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
-import { Field } from "@/components/ui/Field";
-import { OptionPicker } from "@/components/ui/OptionPicker";
+import { MenuCard } from "@/components/ui/MenuCard";
+import { MenuRow } from "@/components/ui/MenuRow";
 import { Screen } from "@/components/ui/Screen";
+import { Segmented } from "@/components/ui/Segmented";
 import { SectionTitle } from "@/components/ui/States";
 import { Text } from "@/components/ui/Text";
-import { useColors } from "@/theme/useColors";
 import { useTheme, type ThemeMode } from "@/theme/ThemeContext";
-import { Segmented } from "@/components/ui/Segmented";
-import { LocationList } from "@/features/dashboard/components/LocationList";
-import { DeleteAccountSheet } from "./DeleteAccountSheet";
-import { ManageLinks } from "./ManageLinks";
-import { NotificationSettings } from "@/features/notifications/components/NotificationSettings";
+import { ManagementMenu } from "./ManagementMenu";
+import { OrgSwitcherCard } from "./OrgSwitcherCard";
+import { ProfileAvatar } from "./ProfileAvatar";
 
-/** Who you're signed in as, which organization you're looking at, sign out, and deleting the account. */
+/**
+ * Me: who you are, the theme, which organization you're looking at, then
+ * menus to the pages for managing it and your own settings, and signing out.
+ */
 export function MeView() {
-  const c = useColors();
   const { profile, signOut } = useAuth();
-  const { orgs, activeOrg, setActiveOrgId } = useOrg();
   const { mode, setMode } = useTheme();
+  const [signingOut, setSigningOut] = React.useState(false);
   const name = profile ? `${profile.firstName} ${profile.lastName}`.trim() : "";
-  const initials = name.split(" ").map((p) => p[0]).join("").slice(0, 2).toUpperCase();
-  const [deleting, setDeleting] = React.useState(false);
+
+  async function onSignOut() {
+    if (signingOut) return;
+    setSigningOut(true);
+    try {
+      await signOut();
+    } finally {
+      setSigningOut(false);
+    }
+  }
 
   return (
     <Screen>
       <Card style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
-        <View style={{ width: 46, height: 46, borderRadius: 23, backgroundColor: c.accBg, alignItems: "center", justifyContent: "center" }}>
-          <Text variant="heading" color="acc">{initials || "?"}</Text>
-        </View>
+        <ProfileAvatar />
         <View style={{ flex: 1 }}>
-          <Text variant="heading">{name}</Text>
-          <Text variant="small" color="tx2">{profile?.email}</Text>
+          <Text variant="heading" numberOfLines={1}>{name || profile?.email}</Text>
+          <Text variant="small" color="tx2" numberOfLines={1}>{profile?.email}</Text>
         </View>
       </Card>
 
-      <Field label="Appearance" hint={mode === "system" ? "Follows your phone's setting." : null}>
+      <View style={{ gap: 6 }}>
+        <Text variant="small" color="tx2" weight="500">Appearance</Text>
         <Segmented<ThemeMode>
           options={[{ value: "dark", label: "Dark" }, { value: "light", label: "Light" }, { value: "system", label: "System" }]}
           value={mode}
           onChange={setMode}
         />
-      </Field>
+      </View>
 
-      <NotificationSettings />
+      <OrgSwitcherCard />
+      <ManagementMenu />
 
-      {orgs.length > 1 && activeOrg && (
-        <Field label="Organization">
-          <OptionPicker
-            title="Organization"
-            value={activeOrg.id}
-            onChange={setActiveOrgId}
-            options={orgs.map((o) => ({ value: o.id, label: o.name, detail: ORG_ROLE_LABEL[o.role] }))}
-          />
-        </Field>
-      )}
-      {activeOrg && (
-        <>
-          <SectionTitle title={activeOrg.name} hint={`${ORG_ROLE_LABEL[activeOrg.role]} · your locations`} />
-          <LocationList locations={activeOrg.locations} />
-        </>
-      )}
+      <SectionTitle title="Personal settings" />
+      <MenuCard>
+        <MenuRow icon="user" label="Personal information" onPress={() => router.push("/settings/personal")} />
+        <MenuRow icon="shield" label="Account and security" onPress={() => router.push("/settings/account")} />
+        <MenuRow icon="bell" label="Notifications" onPress={() => router.push("/settings/notifications")} />
+      </MenuCard>
 
-      <ManageLinks />
-
-      <Button variant="danger" label="Sign out" icon="log-out" onPress={() => signOut()} />
-
-      <SectionTitle title="Danger zone" hint="Permanent actions on your account" />
-      <Card style={{ gap: 8, borderColor: c.red }}>
-        <Text weight="600">Delete account</Text>
-        <Text variant="small" color="tx2">Permanently delete your account and personal data. Organizations you own must be transferred or deleted first.</Text>
-        <Button size="sm" variant="danger" icon="trash-2" label="Delete account" onPress={() => setDeleting(true)} style={{ alignSelf: "flex-start" }} />
-      </Card>
-      <DeleteAccountSheet visible={deleting} onClose={() => setDeleting(false)} />
-      <Text variant="caption" color="tx3" style={{ textAlign: "center" }}>NexShift {Constants.expoConfig?.version}</Text>
+      <Button variant="danger" label={signingOut ? "Signing out…" : "Sign out"} icon="log-out" onPress={onSignOut} loading={signingOut} style={{ marginTop: 10 }} />
+      <Text variant="caption" color="tx3" style={{ textAlign: "center" }}>NexShift · Version {Constants.expoConfig?.version ?? "unknown"}</Text>
     </Screen>
   );
 }

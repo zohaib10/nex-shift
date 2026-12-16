@@ -64,18 +64,59 @@ export async function askPushPermission(): Promise<PushPermission> {
   return status;
 }
 
-/** The token registered for the signed-in person, so sign-out can remove it. */
+/** The Expo token registered for the signed-in person, so sign-out can remove it. */
 let currentToken: string | null = null;
+/**
+ * The device token (Apple's / Google's) whose Expo token is registered, or
+ * being registered, so the same one is never sent twice. Asking iOS for the
+ * token also fires the token-changed event (expo-notifications sends it on
+ * every registration), so without this the listener and the request would
+ * set each other off in a loop.
+ */
+let registeredDeviceToken: string | null = null;
+/** True while asking the OS for the device token; the event it fires meanwhile is ours, not a change. */
+let fetchingDeviceToken = false;
+
+const projectId = () => (Constants.expoConfig?.extra?.eas as { projectId?: string } | undefined)?.projectId;
 
 /** Get this phone's token and register it for the signed-in person. Quietly does nothing without permission. */
 export async function registerThisDevice(): Promise<void> {
-  if ((await pushPermission()) !== "granted") return;
-  const projectId = (Constants.expoConfig?.extra?.eas as { projectId?: string } | undefined)?.projectId;
-  const { data: token } = await Notifications.getExpoPushTokenAsync({ projectId });
-  await registerToken(token);
+  if (fetchingDeviceToken || (await pushPermission()) !== "granted") return;
+  fetchingDeviceToken = true;
+  let device: Notifications.DevicePushToken;
+  try {
+    device = await Notifications.getDevicePushTokenAsync();
+  } finally {
+    fetchingDeviceToken = false;
+  }
+  await registerDeviceToken(device);
 }
 
-export async function registerToken(token: string): Promise<void> {
+/**
+ * For addPushTokenListener: the OS gave the app a token. Registers it only
+ * if it's new (a real rotation), never by asking the OS again.
+ */
+export async function onDeviceTokenChanged(device: Notifications.DevicePushToken): Promise<void> {
+  if (fetchingDeviceToken) return;
+  await registerDeviceToken(device);
+}
+
+/** Turn a device token into the Expo token and register that, once per device token. */
+async function registerDeviceToken(device: Notifications.DevicePushToken): Promise<void> {
+  const key = String(device.data);
+  if (key === registeredDeviceToken) return;
+  registeredDeviceToken = key; // claimed now, so a second call for it is skipped
+  try {
+    // Passing the device token stops expo-notifications asking the OS again.
+    const { data: token } = await Notifications.getExpoPushTokenAsync({ projectId: projectId(), devicePushToken: device });
+    await registerToken(token);
+  } catch (e) {
+    registeredDeviceToken = null; // let the next launch or token change try again
+    throw e;
+  }
+}
+
+async function registerToken(token: string): Promise<void> {
   await api.put("/auth/me/push-devices", { token, platform: Platform.OS === "android" ? "android" : "ios" });
   currentToken = token;
 }
@@ -104,6 +145,7 @@ export async function unregisterDevices({ everywhere = false }: { everywhere?: b
  */
 export async function stopPushOnThisPhone(): Promise<void> {
   currentToken = null;
+  registeredDeviceToken = null; // the next sign-in registers again
   setPushUser(null);
   if (!Device.isDevice) return;
   try {
