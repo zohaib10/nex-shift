@@ -1,5 +1,6 @@
 /**
- * Per-user display preferences. Mirrored in web/src/lib/preferences.ts.
+ * Per-user preferences. Mirrored in web/src/lib/preferences.ts (and the push
+ * categories in mobile/src/lib/preferences.ts).
  *
  * Dashboard cards a user can hide:
  *   teamInvites          — recent invites on the admin/manager dashboard
@@ -16,3 +17,16 @@ export const DASHBOARD_CARDS = [
   'positionsReminder',
 ] as const;
 export type DashboardCard = (typeof DASHBOARD_CARDS)[number];
+
+/**
+ * Push notification categories a user can turn off (users.mutedPushCategories):
+ *   schedule — their own shifts: a published schedule, a shift added,
+ *              changed, cancelled or taken off them
+ *   requests — their requests and swaps: answered, a coworker asking to
+ *              swap, a coworker agreeing to their swap
+ *   manager  — for managers and admins: requests to approve, declined
+ *              shifts, shifts left open
+ * Emails are unaffected.
+ */
+export const PUSH_CATEGORIES = ['schedule', 'requests', 'manager'] as const;
+export type PushCategory = (typeof PUSH_CATEGORIES)[number];

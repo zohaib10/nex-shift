@@ -1,6 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { EmailService } from '../email/email.service';
+import { PushService } from '../push/push.service';
 import { describeShiftTime } from '../common/zoned-time';
 import { schedulePublishedEmail } from '../email/templates/schedule-published.email';
 import {
@@ -25,7 +26,7 @@ const EMAIL_SHIFT_SELECT = {
   responseStatus: true,
   userId: true,
   locationId: true,
-  user: { select: { email: true, firstName: true, lastName: true } },
+  user: { select: { id: true, email: true, firstName: true, lastName: true } },
   position: { select: { name: true } },
   location: {
     select: {
@@ -36,7 +37,9 @@ const EMAIL_SHIFT_SELECT = {
   },
 } as const;
 
-const PERSON = { select: { email: true, firstName: true, lastName: true } };
+const PERSON = {
+  select: { id: true, email: true, firstName: true, lastName: true },
+};
 
 const REQUEST_EMAIL_SELECT = {
   type: true,
@@ -58,10 +61,45 @@ export type EmailShift = NonNullable<
   Awaited<ReturnType<ShiftNotificationsService['load']>>
 >;
 
+/** "Tue, Dec 23 · 7:00a–3:00p at Main St" */
+const when = (l: EmailShiftLine) => `${l.day} · ${l.time} at ${l.locationName}`;
+
+/** What a push says about one of your shifts changing. */
+const ANSWER_TITLE: Record<ShiftRequestOutcome, string> = {
+  approved: 'Request approved',
+  denied: 'Request denied',
+  declined: 'Swap declined',
+};
+
+const CHANGE_PUSH: Record<
+  ShiftChange,
+  { title: string; body: (l: EmailShiftLine) => string }
+> = {
+  updated: { title: 'Shift changed', body: (l) => `Now ${when(l)}` },
+  cancelled: {
+    title: 'Shift cancelled',
+    body: (l) => `${when(l)} was cancelled. You don't need to come in.`,
+  },
+  removed: {
+    title: 'Shift removed',
+    body: (l) => `${when(l)} was taken off your schedule.`,
+  },
+  unassigned: {
+    title: 'Shift reassigned',
+    body: (l) => `${when(l)} was given to someone else.`,
+  },
+  assigned: {
+    title: 'New shift',
+    body: (l) =>
+      `You're on ${when(l)}${l.needsResponse ? '. It needs your answer.' : ''}`,
+  },
+};
+
 /**
- * Emails about shifts. Only shifts that haven't ended are worth telling
- * anyone about. Sending never throws: a failed email is logged and the
- * action that triggered it still succeeds.
+ * Emails and push notifications about shifts. Only shifts that haven't ended
+ * are worth telling anyone about. Sending never throws: a failed email or
+ * push is logged and the action that triggered it still succeeds. Pushes go
+ * through PushService, which skips categories a person muted.
  */
 @Injectable()
 export class ShiftNotificationsService {
@@ -70,6 +108,7 @@ export class ShiftNotificationsService {
   constructor(
     private prisma: PrismaService,
     private email: EmailService,
+    private push: PushService,
   ) {}
 
   load(shiftId: string) {
@@ -110,6 +149,13 @@ export class ShiftNotificationsService {
           shifts: lines,
         }),
       );
+      const toAnswer = lines.filter((l) => l.needsResponse).length;
+      await this.push.send([user.id], 'schedule', {
+        title: `${location.org.name}: new schedule`,
+        body: `You have ${list.length === 1 ? '1 new shift' : `${list.length} new shifts`}${toAnswer ? `, ${toAnswer} needing your answer` : ''}.`,
+        url: '/schedule',
+        orgId: location.org.id,
+      });
     }
   }
 
@@ -117,7 +163,7 @@ export class ShiftNotificationsService {
   async changed(
     change: ShiftChange,
     shift: EmailShift,
-    to: { email: string; firstName: string } | null = shift.user,
+    to: { id: string; email: string; firstName: string } | null = shift.user,
     previous?: { startsAt: Date; endsAt: Date },
   ) {
     if (!to || shift.endsAt <= new Date()) return;
@@ -134,6 +180,13 @@ export class ShiftNotificationsService {
         previousTime: was ? `${was.day}, ${was.time}` : undefined,
       }),
     );
+    const copy = CHANGE_PUSH[change];
+    await this.push.send([to.id], 'schedule', {
+      title: copy.title,
+      body: copy.body(this.line(shift)),
+      url: '/schedule',
+      orgId: shift.location.org.id,
+    });
   }
 
   /** Tell the location's managers (or, with none, the org's admins) that a shift was declined. */
@@ -155,6 +208,16 @@ export class ShiftNotificationsService {
         }),
       );
     }
+    await this.push.send(
+      recipients.map((r) => r.id),
+      'manager',
+      {
+        title: 'Shift needs cover',
+        body: `${name} declined ${when(this.line(shift))}.`,
+        url: '/schedule',
+        orgId: shift.location.org.id,
+      },
+    );
   }
 
   /**
@@ -187,6 +250,16 @@ export class ShiftNotificationsService {
           }),
         );
       }
+      await this.push.send(
+        recipients.map((r) => r.id),
+        'manager',
+        {
+          title: 'Shifts need cover',
+          body: `${group.length === 1 ? '1 shift' : `${group.length} shifts`} at ${group[0].location.name} ${group.length === 1 ? 'is' : 'are'} open: a team member left NexShift.`,
+          url: '/schedule',
+          orgId: group[0].location.org.id,
+        },
+      );
     }
   }
 
@@ -200,7 +273,8 @@ export class ShiftNotificationsService {
         : r.type === 'time_change'
           ? `a time change to ${this.proposedTime(r)}`
           : `a shift swap with ${r.targetUser ? fullName(r.targetUser) : 'a coworker'}`;
-    for (const m of await this.managersOf(r.shift)) {
+    const managers = await this.managersOf(r.shift);
+    for (const m of managers) {
       await this.trySend(
         m.email,
         shiftRequestSubmittedEmail({
@@ -212,6 +286,28 @@ export class ShiftNotificationsService {
         }),
       );
     }
+    await this.push.send(
+      managers.map((m) => m.id),
+      'manager',
+      {
+        title: 'Request to approve',
+        body: `${fullName(r.requester)} asked for ${summary} (${this.line(r.shift).day}).`,
+        url: '/requests',
+        orgId: r.shift.location.org.id,
+      },
+    );
+  }
+
+  /** The coworker agreed to a swap: tell the requester it's now with their manager. Push only. */
+  async swapAgreed(requestId: string) {
+    const r = await this.loadRequest(requestId);
+    if (!r?.targetUser) return;
+    await this.push.send([r.requester.id], 'requests', {
+      title: 'Swap agreed',
+      body: `${fullName(r.targetUser)} agreed to swap. It's with your manager to approve now.`,
+      url: '/requests',
+      orgId: r.shift.location.org.id,
+    });
   }
 
   /** Ask the coworker whether they'll swap. */
@@ -228,6 +324,12 @@ export class ShiftNotificationsService {
         reason: r.reason,
       }),
     );
+    await this.push.send([r.targetUser.id], 'requests', {
+      title: 'Swap request',
+      body: `${fullName(r.requester)} wants to swap their ${this.line(r.shift).day} shift for your ${this.line(r.targetShift).day} shift.`,
+      url: '/requests',
+      orgId: r.shift.location.org.id,
+    });
   }
 
   /**
@@ -259,6 +361,12 @@ export class ShiftNotificationsService {
         note: outcome === 'declined' ? null : r.decisionNote,
       }),
     );
+    await this.push.send([r.requester.id], 'requests', {
+      title: ANSWER_TITLE[outcome],
+      body: `${byName} ${outcome} your request for ${what}.`,
+      url: '/requests',
+      orgId: r.shift.location.org.id,
+    });
     if (r.type === 'swap' && r.targetUser && outcome !== 'declined') {
       await this.trySend(
         r.targetUser.email,
@@ -271,6 +379,12 @@ export class ShiftNotificationsService {
           note: r.decisionNote,
         }),
       );
+      await this.push.send([r.targetUser.id], 'requests', {
+        title: ANSWER_TITLE[outcome],
+        body: `${byName} ${outcome} the swap with ${fullName(r.requester)}.`,
+        url: '/requests',
+        orgId: r.shift.location.org.id,
+      });
     }
   }
 
@@ -323,7 +437,7 @@ export class ShiftNotificationsService {
         ).map((m) => m.userId);
     return this.prisma.user.findMany({
       where: { id: { in: ids }, deletedAt: null },
-      select: { email: true, firstName: true },
+      select: { id: true, email: true, firstName: true },
     });
   }
 

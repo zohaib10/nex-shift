@@ -109,6 +109,7 @@ export class AuthService {
       phoneVerified: user.phoneVerified,
       createdAt: user.createdAt,
       hiddenDashboardCards: user.hiddenDashboardCards,
+      mutedPushCategories: user.mutedPushCategories,
     };
   }
 
@@ -118,6 +119,9 @@ export class AuthService {
       data: {
         ...(dto.hiddenDashboardCards
           ? { hiddenDashboardCards: [...new Set(dto.hiddenDashboardCards)] }
+          : {}),
+        ...(dto.mutedPushCategories
+          ? { mutedPushCategories: [...new Set(dto.mutedPushCategories)] }
           : {}),
       },
     });
@@ -307,11 +311,16 @@ export class AuthService {
       data: { usedAt: new Date() },
     });
 
+    // One reset, two ways to use it: the link (web) or the code (app).
     const token = crypto.randomBytes(32).toString('hex');
+    const code = this.email.testMode
+      ? TEST_MODE_CODE
+      : crypto.randomInt(0, 1_000_000).toString().padStart(6, '0');
     await this.prisma.passwordResetToken.create({
       data: {
         token,
         userId: user.id,
+        codeHash: this.hashResetCode(user.id, code),
         expiresAt: new Date(Date.now() + 15 * 60 * 1000), // 15 minutes
       },
     });
@@ -319,7 +328,7 @@ export class AuthService {
     try {
       await this.email.send({
         to: user.email,
-        ...passwordResetEmail({ firstName: user.firstName, token }),
+        ...passwordResetEmail({ firstName: user.firstName, token, code }),
       });
     } catch {
       // EmailService has logged why.
@@ -348,6 +357,74 @@ export class AuthService {
       );
     }
 
+    return this.completeReset(resetToken, newPassword);
+  }
+
+  /**
+   * The app's way in: the 6-digit code from the reset email, with the email
+   * address. Same 15 minutes as the link; 5 wrong codes burn the reset. Every
+   * failure gets the same message, so it can't be used to learn who has an
+   * account.
+   */
+  async resetPasswordWithCode(
+    rawEmail: string,
+    code: string,
+    newPassword: string,
+  ) {
+    const invalid = new UnauthorizedException(
+      'That code is incorrect or has expired. Request a new one.',
+    );
+    const user = await this.prisma.user.findUnique({
+      where: { email: rawEmail.toLowerCase() },
+    });
+    if (!user || user.deletedAt) throw invalid;
+
+    const resetToken = await this.prisma.passwordResetToken.findFirst({
+      where: { userId: user.id, usedAt: null },
+      orderBy: { createdAt: 'desc' },
+      include: { user: true },
+    });
+    if (
+      !resetToken?.codeHash ||
+      resetToken.expiresAt < new Date() ||
+      resetToken.attempts >= CODE_MAX_ATTEMPTS
+    ) {
+      throw invalid;
+    }
+
+    const expected = Buffer.from(resetToken.codeHash, 'hex');
+    const actual = Buffer.from(this.hashResetCode(user.id, code), 'hex');
+    if (!crypto.timingSafeEqual(expected, actual)) {
+      const attempts = resetToken.attempts + 1;
+      await this.prisma.passwordResetToken.update({
+        where: { id: resetToken.id },
+        data: {
+          attempts,
+          ...(attempts >= CODE_MAX_ATTEMPTS ? { usedAt: new Date() } : {}),
+        },
+      });
+      this.logger.warn(
+        `password-reset: wrong code user=${user.id} attempt=${attempts}/${CODE_MAX_ATTEMPTS}`,
+      );
+      throw invalid;
+    }
+
+    return this.completeReset(resetToken, newPassword);
+  }
+
+  /** A different prefix from email verification, so one kind of code can't stand in for the other. */
+  private hashResetCode(userId: string, code: string) {
+    return crypto
+      .createHash('sha256')
+      .update(`password-reset:${userId}:${code}`)
+      .digest('hex');
+  }
+
+  /** Set the new password (in Supabase) and spend the reset. Shared by the link and the code. */
+  private async completeReset(
+    resetToken: { id: string; userId: string; user: User },
+    newPassword: string,
+  ) {
     // Using the emailed link proves they own the inbox, so this also verifies the email.
     const { error } = await this.supabase
       .getClient()

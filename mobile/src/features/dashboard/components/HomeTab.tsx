@@ -1,7 +1,6 @@
-import { Linking } from "react-native";
+import { router } from "expo-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { useOrg } from "@/context/OrgContext";
-import { WEB_URL } from "@/lib/env";
 import { Button } from "@/components/ui/Button";
 import { dashboardKind } from "@/lib/roles";
 import { apiErrorMessage } from "@/lib/api";
@@ -22,9 +21,9 @@ export function HomeTab() {
         <EmptyState
           icon="briefcase"
           title="You're not in an organization yet"
-          hint="If your clinic invited you, open the invite link from your email. To set up your own organization, use NexShift on the web. Then pull down here to refresh."
+          hint="Set up your practice to start scheduling. If your clinic invited you, open the invite link from your email, then pull down here to refresh."
         />
-        <Button variant="secondary" icon="external-link" label="Set up on the web" onPress={() => Linking.openURL(`${WEB_URL}/onboarding`)} />
+        <Button icon="plus" label="Set up your organization" onPress={() => router.push("/onboarding")} />
       </Screen>
     );
   }

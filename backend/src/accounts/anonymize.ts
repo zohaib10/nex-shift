@@ -9,6 +9,7 @@ export const ANONYMIZED_USER = {
   emailVerified: false,
   phoneVerified: false,
   hiddenDashboardCards: [] as string[],
+  mutedPushCategories: [] as string[],
   availabilitySetAt: null,
 };
 

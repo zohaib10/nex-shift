@@ -7,6 +7,11 @@ import type { SupabaseService } from '../../src/supabase/supabase.service';
 import type { EmailService } from '../../src/email/email.service';
 import { AppleService } from '../../src/apple/apple.service';
 import { ShiftNotificationsService } from '../../src/shifts/shift-notifications.service';
+import { PushService } from '../../src/push/push.service';
+import {
+  ExpoPushClient,
+  type ExpoPushMessage,
+} from '../../src/push/expo-push-client';
 import { AccountDeletionService } from '../../src/accounts/account-deletion.service';
 import { OrgAccessService } from '../../src/organizations/org-access.service';
 import { OrgOwnershipService } from '../../src/organizations/org-ownership.service';
@@ -42,9 +47,10 @@ const appleKey = generateKeyPairSync('ec', { namedCurve: 'P-256' })
 export function makeServices() {
   const db = testPrisma();
   const getUser = jest.fn();
+  const updateUserById = jest.fn().mockResolvedValue({ data: {}, error: null });
   const supabase = {
     deleteUser: jest.fn().mockResolvedValue(undefined),
-    getClient: () => ({ auth: { getUser } }),
+    getClient: () => ({ auth: { getUser, admin: { updateUserById } } }),
   };
   const email = { send: jest.fn().mockResolvedValue(undefined) };
   const config = {
@@ -57,9 +63,23 @@ export function makeServices() {
       })[k],
   } as unknown as ConfigService;
 
+  // The real push service on the real database; only Expo's HTTP API is faked.
+  // Every message is accepted unless a test changes `expoSend`.
+  const expoSend = jest
+    .spyOn(ExpoPushClient.prototype, 'send')
+    .mockImplementation((messages: ExpoPushMessage[]) =>
+      Promise.resolve(
+        messages.map((_, i) => ({ status: 'ok' as const, id: `ticket-${i}` })),
+      ),
+    );
+  const push = new PushService(
+    { get: () => undefined } as unknown as ConfigService,
+    db,
+  );
   const notifications = new ShiftNotificationsService(
     db,
     email as unknown as EmailService,
+    push,
   );
   const apple = new AppleService(config, db);
   const deletion = new AccountDeletionService(
@@ -86,8 +106,11 @@ export function makeServices() {
     db,
     supabase,
     getUser,
+    updateUserById,
     email,
     notifications,
+    push,
+    expoSend,
     apple,
     deletion,
     ownership,

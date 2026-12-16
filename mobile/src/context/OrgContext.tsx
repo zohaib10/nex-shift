@@ -3,6 +3,7 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useQuery } from "@tanstack/react-query";
 import api, { type ApiError } from "@/lib/api";
 import { isOrgAdmin, type LocationRole, type OrgRole } from "@/lib/roles";
+import type { WeeklyWindow } from "@/lib/weekly-hours/draft";
 
 /** Mirrors web/src/context/OrgContext.tsx's types. */
 export interface OrgLocation {
@@ -10,7 +11,14 @@ export interface OrgLocation {
   name: string;
   /** The user's role here. Admins and owners are managers everywhere. */
   role: LocationRole;
+  /** IANA timezone; shifts here are shown in it. Missing on older locations without an address. */
   timezone?: string | null;
+  address?: string | null;
+  city?: string | null;
+  state?: string | null;
+  zip?: string | null;
+  /** Weekly opening hours in its timezone. Empty = not set yet. */
+  hours?: WeeklyWindow[];
 }
 
 export interface UserOrg {

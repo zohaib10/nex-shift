@@ -109,8 +109,22 @@ export function postLoginPath(): string {
   return token ? `/invite?token=${encodeURIComponent(token)}` : "/dashboard";
 }
 
-/** `local`: forget the session in this browser only, without asking Supabase (e.g. after the account is deleted). */
+/**
+ * Log out everywhere (Supabase's default, global scope), which also ends the
+ * phone app's sessions: so first, while this session still works, stop push
+ * notifications to all of the person's phones. `local`: forget the session in
+ * this browser only, without asking Supabase (e.g. after the account is
+ * deleted, when the backend has already removed everything).
+ */
 export async function logout(options?: { local?: boolean }) {
+  if (!options?.local) {
+    try {
+      await api.delete("/auth/me/push-devices", { data: { everywhere: true }, timeout: 5000 });
+    } catch {
+      // Best effort: logging out must still work. Phones whose session ended
+      // stop receiving pushes themselves (see the mobile app's sign-out).
+    }
+  }
   localStorage.removeItem(PROFILE_KEY);
   await supabase.auth.signOut(options?.local ? { scope: "local" } : undefined);
 }

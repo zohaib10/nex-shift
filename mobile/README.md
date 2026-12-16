@@ -77,3 +77,17 @@ Open NexShift on the iPhone (same Wi-Fi as the Mac) and pick the server, or scan
 **Which backend it talks to.** The JS comes from Metro on your Mac, so `EXPO_PUBLIC_*` values come from `.env.local` there, not from `eas.json` (those apply to the JS only in builds that embed it, like `preview` and `production`). With `EXPO_PUBLIC_API_URL` unset, the app calls the backend on your Mac at port 3001; to use the deployed one, set `EXPO_PUBLIC_API_URL` in `.env.local` and restart Metro with `--clear`. Either way the backend must use the same Supabase project as the app.
 
 Rebuild only when native code or config changes (a new native package, `app.json`, the Expo SDK); JS changes just reload.
+
+## Push notifications
+
+The app registers this phone's Expo push token with the backend after sign-in (and removes it on sign-out); the backend sends through Expo's push service, which delivers with the credentials stored in EAS. People choose what they get in Me → Notifications.
+
+- **iOS**: the APNs key is in EAS (`eas credentials -p ios` → Push Notifications). Push needs a development or store build on a real iPhone; Expo Go and the Simulator can't receive it. After adding `expo-notifications`, make a new development build.
+- **Android** (not set up yet): create a Firebase project with an Android app for the package in `app.json`, then
+  1. put its `google-services.json` in `mobile/`, or add it as an EAS file variable: `eas env:create --name GOOGLE_SERVICES_JSON --type file --value ./google-services.json` (`app.config.js` picks up either);
+  2. upload the Firebase service-account key (a secret: don't commit it) with `eas credentials -p android` → Push Notifications: FCM V1;
+  3. make a new Android build. No code changes: the app already creates Android's notification channel.
+- **Backend**: `EXPO_ACCESS_TOKEN` (needed when Enhanced Security for Push Notifications is on in your Expo account). `PUSH_TRANSPORT=log` makes a backend log instead of sending.
+
+**Testing on your iPhone**: sign in on the development build and allow notifications. Then, from another account on the web, publish a shift for that person, or send them a swap request. Tapping the notification opens the Schedule or Requests tab in that organization. To send a test push by hand, use Expo's push tool (expo.dev/notifications) with the token the backend stored (`push_devices.token`).
+

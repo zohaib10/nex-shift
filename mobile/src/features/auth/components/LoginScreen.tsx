@@ -1,10 +1,11 @@
 import * as React from "react";
-import { KeyboardAvoidingView, Linking, Platform, Pressable, ScrollView, View } from "react-native";
+import { KeyboardAvoidingView, Platform, Pressable, ScrollView, View } from "react-native";
+import { router, useLocalSearchParams } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Feather } from "@expo/vector-icons";
 import { SignInError, useAuth } from "@/context/AuthContext";
-import { WEB_URL } from "@/lib/env";
 import { Button } from "@/components/ui/Button";
+import { Card } from "@/components/ui/Card";
 import { Field } from "@/components/ui/Field";
 import { ErrorText } from "@/components/ui/States";
 import { Text } from "@/components/ui/Text";
@@ -16,11 +17,13 @@ import { AppleButton } from "./AppleButton";
 import { GoogleButton } from "./GoogleButton";
 import { OrDivider } from "./OrDivider";
 
-/** Email and password, Google, or (on iOS) Apple sign-in. Email sign-up and password resets happen on the web. */
+/** Email and password, Google, or (on iOS) Apple sign-in, with links to sign up and reset a password. */
 export function LoginScreen() {
   const c = useColors();
   const { signIn, signInWithGoogle, signInWithApple } = useAuth();
-  const [email, setEmail] = React.useState("");
+  // From the code screen when the email is verified but they still need to sign in.
+  const params = useLocalSearchParams<{ verified?: string; email?: string }>();
+  const [email, setEmail] = React.useState(params.email ?? "");
   const [password, setPassword] = React.useState("");
   const [showPw, setShowPw] = React.useState(false);
   const [busy, setBusy] = React.useState(false);
@@ -38,6 +41,11 @@ export function LoginScreen() {
     try {
       await signIn(email, password);
     } catch (e) {
+      if (e instanceof SignInError && e.detail.needsVerification) {
+        // Ask for a fresh code on arrival: the old one may have expired.
+        router.push({ pathname: "/verify-email", params: { email: e.detail.needsVerification, send: "1" } });
+        return;
+      }
       setError(e instanceof SignInError ? e.message : "Couldn't sign you in. Try again.");
     } finally {
       setBusy(false);
@@ -68,6 +76,12 @@ export function LoginScreen() {
             <Text variant="display">Welcome back</Text>
             <Text color="tx2" style={{ marginTop: 4 }}>Sign in to see your shifts.</Text>
           </View>
+
+          {params.verified === "1" && (
+            <Card style={{ borderColor: c.acc }}>
+              <Text variant="small">Your email is verified. Sign in to continue.</Text>
+            </Card>
+          )}
 
           <Field label="Email address">
             <TextField
@@ -112,13 +126,12 @@ export function LoginScreen() {
           <GoogleButton onPress={() => withProvider("google")} loading={providerBusy === "google"} disabled={busy || providerBusy === "apple"} />
 
           <View style={{ alignItems: "center", gap: 12, marginTop: 4 }}>
-            <Pressable onPress={() => Linking.openURL(`${WEB_URL}/forgot-password`)}>
+            <Pressable onPress={() => router.push({ pathname: "/forgot-password", params: email.trim() ? { email: email.trim() } : {} })}>
               <Text variant="small" color="acc" weight="500">Forgot your password?</Text>
             </Pressable>
             <Text variant="small" color="tx2" style={{ textAlign: "center" }}>
-              New here? Continue with {Platform.OS === "ios" ? "Apple or Google" : "Google"} to create your account, or{" "}
-              <Text variant="small" color="acc" weight="500" onPress={() => Linking.openURL(`${WEB_URL}/signup`)}>sign up with email on the web</Text>
-              .
+              New here?{" "}
+              <Text variant="small" color="acc" weight="500" onPress={() => router.push("/signup")}>Create an account</Text>
             </Text>
           </View>
         </ScrollView>

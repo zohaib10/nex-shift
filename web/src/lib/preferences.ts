@@ -8,3 +8,10 @@ export const DASHBOARD_CARD_INFO: Record<DashboardCard, { label: string; hint: s
   locationHoursReminder: { label: "Opening hours reminder", hint: "Admins: locations without opening hours, which coverage gaps need." },
   positionsReminder: { label: "Positions reminder", hint: "Admins: people who don't have a position yet." },
 };
+
+/**
+ * Push notification categories a person can turn off, in the phone app
+ * (users.mutedPushCategories). Mirrors backend/src/auth/preferences.ts.
+ */
+export const PUSH_CATEGORIES = ["schedule", "requests", "manager"] as const;
+export type PushCategory = (typeof PUSH_CATEGORIES)[number];

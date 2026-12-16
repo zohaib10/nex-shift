@@ -28,6 +28,7 @@ function makeUser(over: Partial<User> = {}): User {
     emailVerified: true,
     phoneVerified: false,
     hiddenDashboardCards: [],
+    mutedPushCategories: [],
     availabilitySetAt: null,
     deletedAt: null,
     authDeletedAt: null,
@@ -77,6 +78,7 @@ function setup(o: Options = {}) {
     unavailableDate: { deleteMany: deleteMany() },
     emailVerificationCode: { deleteMany: deleteMany() },
     passwordResetToken: { deleteMany: deleteMany() },
+    pushDevice: { deleteMany: deleteMany() },
     shift: {
       findMany: jest
         .fn()

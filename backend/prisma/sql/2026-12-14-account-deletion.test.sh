@@ -123,6 +123,10 @@ as "$A" "$OWNER" "UPDATE apple_credentials SET apple_sub='apple-2', updated_at=n
 [ "$(as "$A" "$OWNER" "select rolsuper or rolbypassrls from pg_roles where rolname=current_user")" = "f" ] && ok "(backend role is not superuser and has no BYPASSRLS: the test is meaningful)" || bad "owner role too powerful"
 
 echo "== Schema matches backend/prisma/schema.prisma"
+# Later migrations belong to the current schema too: apply them before comparing.
+for later in $(ls "$HERE"/*.sql | sort); do
+  [[ "$later" > "$MIG" ]] && psql -X -q -v ON_ERROR_STOP=1 -d "$A" -c "SET ROLE $OWNER" -f "$later" >/dev/null
+done
 out="$(cd "$(dirname "$SCHEMA_NEW")/.." && DATABASE_URL="postgresql://$(whoami)@localhost:5432/$A" npx prisma migrate diff --from-url "postgresql://$(whoami)@localhost:5432/$A" --to-schema-datamodel "$SCHEMA_NEW" --exit-code 2>&1)"
 code=$?
 [ $code -eq 0 ] && ok "prisma migrate diff: no difference" || bad "schema differs (exit $code): $out"

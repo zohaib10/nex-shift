@@ -1,10 +1,9 @@
 import * as React from "react";
-import { Linking, View } from "react-native";
+import { View } from "react-native";
 import Constants from "expo-constants";
 import { useAuth } from "@/context/AuthContext";
 import { useOrg } from "@/context/OrgContext";
-import { WEB_URL } from "@/lib/env";
-import { ORG_ROLE_LABEL, dashboardKind } from "@/lib/roles";
+import { ORG_ROLE_LABEL } from "@/lib/roles";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { Field } from "@/components/ui/Field";
@@ -17,6 +16,8 @@ import { useTheme, type ThemeMode } from "@/theme/ThemeContext";
 import { Segmented } from "@/components/ui/Segmented";
 import { LocationList } from "@/features/dashboard/components/LocationList";
 import { DeleteAccountSheet } from "./DeleteAccountSheet";
+import { ManageLinks } from "./ManageLinks";
+import { NotificationSettings } from "@/features/notifications/components/NotificationSettings";
 
 /** Who you're signed in as, which organization you're looking at, sign out, and deleting the account. */
 export function MeView() {
@@ -26,7 +27,6 @@ export function MeView() {
   const { mode, setMode } = useTheme();
   const name = profile ? `${profile.firstName} ${profile.lastName}`.trim() : "";
   const initials = name.split(" ").map((p) => p[0]).join("").slice(0, 2).toUpperCase();
-  const managesSomething = activeOrg && dashboardKind(activeOrg) !== "staff";
   const [deleting, setDeleting] = React.useState(false);
 
   return (
@@ -49,6 +49,8 @@ export function MeView() {
         />
       </Field>
 
+      <NotificationSettings />
+
       {orgs.length > 1 && activeOrg && (
         <Field label="Organization">
           <OptionPicker
@@ -66,13 +68,7 @@ export function MeView() {
         </>
       )}
 
-      {managesSomething && (
-        <Card style={{ gap: 8 }}>
-          <Text weight="600">Team, locations and settings</Text>
-          <Text variant="small" color="tx2">Inviting people, positions, opening hours and organization settings are on the web.</Text>
-          <Button size="sm" variant="secondary" icon="external-link" label="Open NexShift on the web" onPress={() => Linking.openURL(`${WEB_URL}/dashboard`)} style={{ alignSelf: "flex-start" }} />
-        </Card>
-      )}
+      <ManageLinks />
 
       <Button variant="danger" label="Sign out" icon="log-out" onPress={() => signOut()} />
 

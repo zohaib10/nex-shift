@@ -2,10 +2,11 @@ import * as React from "react";
 import type { Session } from "@supabase/supabase-js";
 import { useQueryClient } from "@tanstack/react-query";
 import type { AxiosError } from "axios";
-import api from "@/lib/api";
+import api, { onBeforeUnverifiedSignOut } from "@/lib/api";
 import { AppleSignInError, signInWithApple as appleFlow } from "@/features/auth/utils/apple";
 import { GoogleSignInError, signInWithGoogle as googleFlow } from "@/features/auth/utils/google";
 import { supabase } from "@/lib/supabase";
+import { setPushUser, stopPushOnThisPhone, unregisterDevices } from "@/features/notifications/utils/push";
 
 export interface Profile {
   id: string;
@@ -27,14 +28,31 @@ interface AuthValue {
   signInWithGoogle: () => Promise<Profile | null>;
   /** Sign in with Apple (iOS), sign-in or sign-up. Resolves null if they cancelled. */
   signInWithApple: () => Promise<Profile | null>;
+  /**
+   * Check the 6-digit code emailed at sign-up; on success they're signed in
+   * (the backend hands back a one-time Supabase token). Throws a SignInError;
+   * `verifiedButSignedOut` means the email is verified but they must sign in.
+   */
+  verifyEmail: (email: string, code: string) => Promise<Profile>;
   /** `local`: forget the session on this device only, without asking Supabase (e.g. after the account is deleted). */
   signOut: (options?: { local?: boolean }) => Promise<void>;
 }
 
 const AuthContext = React.createContext<AuthValue | null>(null);
 
-/** Thrown by signIn with a message to show as-is. */
-export class SignInError extends Error {}
+/**
+ * Thrown by the sign-in functions with a message to show as-is.
+ * `needsVerification`: the email isn't verified yet; send them to the code
+ * screen for this address. `verifiedButSignedOut`: verified, sign in next.
+ */
+export class SignInError extends Error {
+  constructor(
+    message: string,
+    readonly detail: { needsVerification?: string; verifiedButSignedOut?: boolean } = {}
+  ) {
+    super(message);
+  }
+}
 
 /** Our profile for the current Supabase session; null if they must verify their email first. */
 async function syncProfile(): Promise<Profile | null> {
@@ -60,19 +78,44 @@ async function saveAppleAuthorization(authorizationCode: string) {
 async function passwordSignIn(email: string, password: string): Promise<Profile> {
   const { error } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
   if (error) {
-    throw new SignInError(
-      error.code === "email_not_confirmed"
-        ? "Verify your email first. Open the link from your sign-up email, or sign in on the web to get a new code."
-        : "Incorrect email or password. Please try again."
-    );
+    if (error.code === "email_not_confirmed") {
+      throw new SignInError("Verify your email first.", { needsVerification: email.trim() });
+    }
+    throw new SignInError("Incorrect email or password. Please try again.");
   }
   try {
     const p = await syncProfile();
-    if (!p) throw new SignInError("Verify your email first. Sign in on the web to get a verification code.");
+    if (!p) throw new SignInError("Verify your email first.", { needsVerification: email.trim() });
     return p;
   } catch (e) {
     await supabase.auth.signOut({ scope: "local" });
     throw e instanceof SignInError ? e : new SignInError("Couldn't sign you in. Check your connection and try again.");
+  }
+}
+
+/**
+ * Verify the sign-up code, then sign in with the one-time token the backend
+ * returns (as web's useVerifyEmail does), then our profile.
+ */
+async function codeSignIn(email: string, code: string): Promise<Profile> {
+  let tokenHash: string | null;
+  try {
+    ({ data: { tokenHash } } = await api.post<{ verified: boolean; tokenHash: string | null }>("/auth/verify-email", { email: email.trim(), code }));
+  } catch (e) {
+    const msg = (e as AxiosError<{ message?: string | string[] }>).response?.data?.message;
+    throw new SignInError((Array.isArray(msg) ? msg[0] : msg) || "Couldn't check the code. Check your connection and try again.");
+  }
+  const verifiedButSignedOut = new SignInError("Your email is verified. Sign in to continue.", { verifiedButSignedOut: true });
+  if (!tokenHash) throw verifiedButSignedOut;
+  const { error } = await supabase.auth.verifyOtp({ token_hash: tokenHash, type: "magiclink" });
+  if (error) throw verifiedButSignedOut;
+  try {
+    const p = await syncProfile();
+    if (!p) throw verifiedButSignedOut;
+    return p;
+  } catch {
+    await supabase.auth.signOut({ scope: "local" });
+    throw verifiedButSignedOut;
   }
 }
 
@@ -143,8 +186,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       if (!next) {
         setProfile(null);
         qc.clear();
+        // Every way of signing out ends here, including a session that expired
+        // or was ended elsewhere: nothing more should reach this phone.
+        void stopPushOnThisPhone();
       }
     });
+    // Signed out for an unverified email: the session still works, so remove this phone first.
+    onBeforeUnverifiedSignOut(() => unregisterDevices());
     return () => data.subscription.unsubscribe();
   }, [qc]);
 
@@ -194,13 +242,33 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     [withProvider]
   );
 
+  const verifyEmail = React.useCallback(async (email: string, code: string) => {
+    interactive.current = true;
+    try {
+      const p = await codeSignIn(email, code);
+      setProfile(p);
+      return p;
+    } finally {
+      interactive.current = false;
+    }
+  }, []);
+
   const signOut = React.useCallback(async (options?: { local?: boolean }) => {
+    // Signing out is global (Supabase's default): it ends this person's
+    // sessions on every phone, which then can't remove themselves. So, while
+    // this session still works, stop pushes to all their phones first.
+    // (After an account deletion the backend has already removed them.)
+    if (!options?.local) await unregisterDevices({ everywhere: true });
     await supabase.auth.signOut(options?.local ? { scope: "local" } : undefined);
   }, []);
 
+  // Pushes shown while the app is open are only this person's.
+  const signedInId = session ? (profile?.id ?? null) : null;
+  React.useEffect(() => setPushUser(signedInId), [signedInId]);
+
   const loading = session === undefined || (!!session && !profile && syncing);
   return (
-    <AuthContext.Provider value={{ session, profile: session ? profile : null, loading, signIn, signInWithGoogle, signInWithApple, signOut }}>
+    <AuthContext.Provider value={{ session, profile: session ? profile : null, loading, signIn, signInWithGoogle, signInWithApple, verifyEmail, signOut }}>
       {children}
     </AuthContext.Provider>
   );

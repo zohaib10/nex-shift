@@ -13,6 +13,7 @@ import { AuthService } from './auth.service';
 import { SignupDto } from './dto/signup.dto';
 import { ForgotPasswordDto } from './dto/forgot-password.dto';
 import { ResetPasswordDto } from './dto/reset-password.dto';
+import { ResetPasswordWithCodeDto } from './dto/reset-password-with-code.dto';
 import { VerifyEmailDto, ResendVerificationDto } from './dto/verify-email.dto';
 import { UpdatePreferencesDto } from './dto/update-preferences.dto';
 import {
@@ -45,6 +46,18 @@ export class AuthController {
   @Post('reset-password')
   async resetPassword(@Body() dto: ResetPasswordDto) {
     return this.authService.resetPassword(dto.token, dto.newPassword);
+  }
+
+  /** The app's reset: the code from the email instead of the link. */
+  @Public()
+  @HttpCode(HttpStatus.OK)
+  @Post('reset-password/code')
+  async resetPasswordWithCode(@Body() dto: ResetPasswordWithCodeDto) {
+    return this.authService.resetPasswordWithCode(
+      dto.email,
+      dto.code,
+      dto.newPassword,
+    );
   }
 
   @Public()
