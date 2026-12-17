@@ -10,7 +10,7 @@ import { Screen } from "@/components/ui/Screen";
 import { EmptyState, ErrorText } from "@/components/ui/States";
 import { Text } from "@/components/ui/Text";
 import { LocationFields } from "@/features/locations/components/LocationFields";
-import { EMPTY_LOCATION, validateLocation, type LocationErrors, type LocationValues } from "@/features/locations/utils/locationForm";
+import { EMPTY_LOCATION, EXAMPLE_ADDRESS, validateLocation, type LocationErrors, type LocationValues } from "@/features/locations/utils/locationForm";
 import { useCreateOrg } from "../hooks/useCreateOrg";
 import { timezoneErrorMessage, timezoneHint, useTimezone } from "../hooks/useTimezone";
 import { useValidatePromo } from "../hooks/useValidatePromo";
@@ -167,6 +167,7 @@ export function OnboardingFlow() {
           values={location}
           errors={locationErrors}
           timezoneHint={tzHint}
+          example={EXAMPLE_ADDRESS.firstLocation}
           onChange={(field, value) => {
             setLocation((prev) => ({ ...prev, [field]: value }));
             setLocationErrors((prev) => ({ ...prev, [field]: undefined }));

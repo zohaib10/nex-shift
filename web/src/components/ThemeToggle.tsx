@@ -3,6 +3,7 @@
 import * as React from "react";
 import { useTheme } from "next-themes";
 import { Sun, Moon } from "lucide-react";
+import { track } from "@/lib/analytics";
 
 /** `compact` matches the 32px action buttons in the dashboard top bar. */
 export function ThemeToggle({ compact = false }: { compact?: boolean }) {
@@ -18,7 +19,11 @@ export function ThemeToggle({ compact = false }: { compact?: boolean }) {
 
   return (
     <button
-      onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
+      onClick={() => {
+        const next = theme === 'dark' ? 'light' : 'dark';
+        setTheme(next);
+        track("THEME_CHANGED", { metadata: { theme: next } });
+      }}
       aria-label="Toggle theme"
       className={`${box} shrink-0 bg-surf2 border border-brd cursor-pointer flex items-center justify-center text-[0.95rem] text-tx2 transition-all duration-300 hover:border-brd2 hover:text-tx`}
     >

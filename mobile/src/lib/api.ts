@@ -1,4 +1,7 @@
+import { Platform } from "react-native";
 import axios, { type AxiosError } from "axios";
+import Constants from "expo-constants";
+import * as Crypto from "expo-crypto";
 import { API_URL } from "./env";
 import { supabase } from "./supabase";
 
@@ -9,8 +12,18 @@ const api = axios.create({
   timeout: 15_000,
 });
 
-// Attach the Supabase access token. getSession() refreshes it if it's expired.
+/** Which app this is, for the backend's logs (`client=ios`); web sends `web`. */
+const CLIENT = Platform.OS === "android" ? "android" : "ios";
+const VERSION = Constants.expoConfig?.version;
+
+// Attach the Supabase access token (getSession() refreshes it if it's
+// expired), and say what's calling: the platform, the app version, and a new
+// id per request, which the backend puts on every log line the request writes
+// and returns as X-Request-Id.
 api.interceptors.request.use(async (config) => {
+  config.headers["X-Client"] = CLIENT;
+  if (VERSION) config.headers["X-Client-Version"] = VERSION;
+  config.headers["X-Request-Id"] = Crypto.randomUUID();
   const { data } = await supabase.auth.getSession();
   const token = data.session?.access_token;
   if (token) config.headers.Authorization = `Bearer ${token}`;

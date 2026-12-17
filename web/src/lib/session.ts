@@ -1,5 +1,6 @@
 import api from "./api";
 import { supabase } from "./supabase";
+import { flushAnalytics, resetAnalytics, track } from "./analytics";
 import type { SignupResponse } from "@/features/auth/types";
 
 // The Supabase session (managed by supabase-js) is what authenticates API
@@ -29,11 +30,22 @@ export function cachedProfile(): { id?: string; firstName?: string; lastName?: s
 }
 
 /** Fetch (or, after a first OAuth login, create) our profile for the current Supabase session. */
-export async function syncProfile(): Promise<SignupResponse> {
-  const { data } = await api.post<SignupResponse>("/auth/sync");
-  saveProfile(data);
-  return data;
+export function syncProfile(): Promise<SignupResponse> {
+  // Callers at the same moment (React runs effects twice in development; the
+  // session event and getSession both fire) share one request, so a first
+  // sign-in doesn't try to create the account twice.
+  syncing ??= api
+    .post<SignupResponse>("/auth/sync")
+    .then(({ data }) => {
+      saveProfile(data);
+      return data;
+    })
+    .finally(() => {
+      syncing = null;
+    });
+  return syncing;
 }
+let syncing: Promise<SignupResponse> | null = null;
 
 /** True only if both the Supabase session and the cached profile exist. */
 export async function hasSession(): Promise<boolean> {
@@ -118,6 +130,9 @@ export function postLoginPath(): string {
  */
 export async function logout(options?: { local?: boolean }) {
   if (!options?.local) {
+    // Reported by the app (the server can't see a sign-out); sent while the session still works.
+    track("USER_LOGGED_OUT");
+    await flushAnalytics();
     try {
       await api.delete("/auth/me/push-devices", { data: { everywhere: true }, timeout: 5000 });
     } catch {
@@ -126,5 +141,6 @@ export async function logout(options?: { local?: boolean }) {
     }
   }
   localStorage.removeItem(PROFILE_KEY);
+  resetAnalytics();
   await supabase.auth.signOut(options?.local ? { scope: "local" } : undefined);
 }

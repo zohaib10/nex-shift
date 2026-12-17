@@ -6,16 +6,19 @@ import {
   Body,
   HttpCode,
   HttpStatus,
+  Req,
 } from '@nestjs/common';
 import type { User } from '@prisma/client';
 import type { User as SupabaseUser } from '@supabase/supabase-js';
 import { AuthService } from './auth.service';
+import type { AuthedRequest } from './authed-request';
 import { SignupDto } from './dto/signup.dto';
 import { ForgotPasswordDto } from './dto/forgot-password.dto';
 import { ResetPasswordDto } from './dto/reset-password.dto';
 import { ResetPasswordWithCodeDto } from './dto/reset-password-with-code.dto';
 import { VerifyEmailDto, ResendVerificationDto } from './dto/verify-email.dto';
 import { UpdatePreferencesDto } from './dto/update-preferences.dto';
+import { UpdateProfileDto } from './dto/update-profile.dto';
 import {
   AllowUnsynced,
   AllowUnverified,
@@ -82,14 +85,23 @@ export class AuthController {
   @AllowUnverified()
   @HttpCode(HttpStatus.OK)
   @Post('sync')
-  async sync(@CurrentSupabaseUser() supabaseUser: SupabaseUser) {
-    return this.authService.sync(supabaseUser);
+  async sync(
+    @CurrentSupabaseUser() supabaseUser: SupabaseUser,
+    @Req() req: AuthedRequest,
+  ) {
+    return this.authService.sync(supabaseUser, req.accessToken);
   }
 
   @AllowUnverified()
   @Get('me')
   me(@CurrentUser() user: User) {
     return this.authService.toProfile(user);
+  }
+
+  /** Your own name and phone. */
+  @Patch('me')
+  updateProfile(@CurrentUser() user: User, @Body() dto: UpdateProfileDto) {
+    return this.authService.updateProfile(user, dto);
   }
 
   @Patch('me/preferences')

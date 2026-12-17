@@ -5,6 +5,7 @@ import {
   Logger,
   NotFoundException,
 } from '@nestjs/common';
+import { randomUUID } from 'crypto';
 import type { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { OrgAccessService } from '../organizations/org-access.service';
@@ -15,6 +16,11 @@ import { DecideShiftRequestDto } from './dto/decide-shift-request.dto';
 import { findOverlap, isQualified } from './shift-checks';
 import { MAX_SHIFT_HOURS } from './shift-status';
 import { OPEN_REQUEST_STATUSES, SWAP_LOOKAHEAD_DAYS } from './shift-request';
+import { TransactionsService } from '../transactions/transactions.service';
+import {
+  toJson,
+  type TransactionAction,
+} from '../transactions/transaction-event';
 
 const PERSON = { select: { id: true, firstName: true, lastName: true } };
 
@@ -81,6 +87,7 @@ export class ShiftRequestsService {
     private access: OrgAccessService,
     private availability: AvailabilityService,
     private notify: ShiftNotificationsService,
+    private events: TransactionsService,
   ) {}
 
   /**
@@ -172,9 +179,9 @@ export class ShiftRequestsService {
     };
 
     if (dto.type === 'time_off') {
-      const created = await this.prisma.shiftRequest.create({
-        data: { ...base, status: 'pending' },
-        select: REQUEST_SELECT,
+      const created = await this.createWithEvent({
+        ...base,
+        status: 'pending',
       });
       this.logRequest('created', created);
       await this.notify.requestSubmitted(created.id);
@@ -192,14 +199,11 @@ export class ShiftRequestsService {
         throw new BadRequestException('Pick times different from the shift');
       }
       await this.assertFree(orgId, userId, startsAt, endsAt, [shift.id], 'You');
-      const created = await this.prisma.shiftRequest.create({
-        data: {
-          ...base,
-          status: 'pending',
-          proposedStartsAt: startsAt,
-          proposedEndsAt: endsAt,
-        },
-        select: REQUEST_SELECT,
+      const created = await this.createWithEvent({
+        ...base,
+        status: 'pending',
+        proposedStartsAt: startsAt,
+        proposedEndsAt: endsAt,
       });
       this.logRequest('created', created);
       await this.notify.requestSubmitted(created.id);
@@ -229,14 +233,11 @@ export class ShiftRequestsService {
     const problem = await this.swapProblem({ ...shift, orgId }, target);
     if (problem) throw new ConflictException(problem);
 
-    const created = await this.prisma.shiftRequest.create({
-      data: {
-        ...base,
-        status: 'awaiting_coworker',
-        targetShiftId: target.id,
-        targetUserId: target.userId,
-      },
-      select: REQUEST_SELECT,
+    const created = await this.createWithEvent({
+      ...base,
+      status: 'awaiting_coworker',
+      targetShiftId: target.id,
+      targetUserId: target.userId,
     });
     this.logRequest('created', created);
     await this.notify.swapProposed(created.id);
@@ -262,22 +263,24 @@ export class ShiftRequestsService {
     if (!r) throw new NotFoundException('Request not found');
 
     if (!accept) {
-      const declined = await this.prisma.shiftRequest.update({
-        where: { id: r.id },
-        data: { status: 'declined', coworkerRespondedAt: new Date() },
-        select: REQUEST_SELECT,
-      });
+      const declined = await this.updateWithEvent(
+        r,
+        { status: 'declined', coworkerRespondedAt: new Date() },
+        'SHIFT_SWAP_DECLINED',
+        actor.id,
+      );
       this.logRequest('coworker declined', declined, actor.id);
       await this.notify.requestAnswered(r.id, 'declined', fullName(actor));
       return declined;
     }
 
     await this.assertSwapStillValid(r);
-    const accepted = await this.prisma.shiftRequest.update({
-      where: { id: r.id },
-      data: { status: 'pending', coworkerRespondedAt: new Date() },
-      select: REQUEST_SELECT,
-    });
+    const accepted = await this.updateWithEvent(
+      r,
+      { status: 'pending', coworkerRespondedAt: new Date() },
+      'SHIFT_SWAP_ACCEPTED',
+      actor.id,
+    );
     this.logRequest('coworker agreed', accepted, actor.id);
     await this.notify.requestSubmitted(r.id);
     await this.notify.swapAgreed(r.id);
@@ -314,11 +317,12 @@ export class ShiftRequestsService {
       decisionNote: dto.note?.trim() || null,
     };
     if (!dto.approve) {
-      const denied = await this.prisma.shiftRequest.update({
-        where: { id: r.id },
-        data: { status: 'denied', ...decision },
-        select: REQUEST_SELECT,
-      });
+      const denied = await this.updateWithEvent(
+        r,
+        { status: 'denied', ...decision },
+        'SHIFT_REQUEST_DENIED',
+        actor.id,
+      );
       this.logRequest('denied', denied, actor.id);
       await this.notify.requestAnswered(r.id, 'denied', fullName(actor));
       return denied;
@@ -337,6 +341,11 @@ export class ShiftRequestsService {
         select: REQUEST_SELECT,
       }),
       ...changes.map((c) => this.prisma.shift.update(c)),
+      this.events.outbox(
+        requestEvent(r, 'SHIFT_REQUEST_APPROVED', actor.id, 'approved', {
+          shiftsChanged: changes.length,
+        }),
+      ),
     ]);
     this.logRequest('approved', approved, actor.id);
     await this.notify.requestAnswered(r.id, 'approved', fullName(actor));
@@ -354,11 +363,12 @@ export class ShiftRequestsService {
       },
     });
     if (!r) throw new NotFoundException('Request not found');
-    const withdrawn = await this.prisma.shiftRequest.update({
-      where: { id: r.id },
-      data: { status: 'cancelled' },
-      select: REQUEST_SELECT,
-    });
+    const withdrawn = await this.updateWithEvent(
+      r,
+      { status: 'cancelled' },
+      'SHIFT_REQUEST_CANCELLED',
+      userId,
+    );
     this.logRequest('withdrawn', withdrawn, userId);
     return withdrawn;
   }
@@ -380,6 +390,56 @@ export class ShiftRequestsService {
         `request: ${count} closed because shift ${shiftId} changed`,
       );
     }
+  }
+
+  /** Creates a request and its SHIFT_REQUEST_CREATED event together. */
+  private async createWithEvent(
+    data: Omit<Prisma.ShiftRequestUncheckedCreateInput, 'id'>,
+  ) {
+    const id = randomUUID();
+    const [created] = await this.prisma.$transaction([
+      this.prisma.shiftRequest.create({
+        data: { ...data, id },
+        select: REQUEST_SELECT,
+      }),
+      this.events.outbox({
+        action: 'SHIFT_REQUEST_CREATED',
+        userId: data.requesterId,
+        targetUserId: data.targetUserId ?? undefined,
+        organizationId: data.orgId,
+        locationId: data.locationId,
+        entityType: 'SHIFT_REQUEST',
+        entityId: id,
+        newState: toJson({
+          type: data.type,
+          status: data.status,
+          shiftId: data.shiftId,
+          targetShiftId: data.targetShiftId,
+          proposedStartsAt: data.proposedStartsAt,
+          proposedEndsAt: data.proposedEndsAt,
+        }),
+        metadata: { type: data.type },
+      }),
+    ]);
+    return created;
+  }
+
+  /** Moves a request to a new status, with its event, together. */
+  private async updateWithEvent(
+    r: RequestRef,
+    data: Prisma.ShiftRequestUncheckedUpdateInput & { status: string },
+    action: TransactionAction,
+    actorId: string,
+  ) {
+    const [updated] = await this.prisma.$transaction([
+      this.prisma.shiftRequest.update({
+        where: { id: r.id },
+        data,
+        select: REQUEST_SELECT,
+      }),
+      this.events.outbox(requestEvent(r, action, actorId, data.status)),
+    ]);
+    return updated;
   }
 
   /** One log line per request event: ids, type and status only. */
@@ -591,4 +651,37 @@ export class ShiftRequestsService {
       );
     }
   }
+}
+
+type RequestRef = {
+  id: string;
+  orgId: string;
+  locationId: string;
+  type: string;
+  status: string;
+  requesterId: string;
+  targetUserId: string | null;
+};
+
+/** A request's status change as an event: who, whose, which shift; never the reason or note (free text). */
+function requestEvent(
+  r: RequestRef,
+  action: TransactionAction,
+  actorId: string,
+  status: string,
+  extra: Record<string, number> = {},
+) {
+  return {
+    action,
+    userId: actorId,
+    targetUserId:
+      actorId === r.requesterId ? (r.targetUserId ?? undefined) : r.requesterId,
+    organizationId: r.orgId,
+    locationId: r.locationId,
+    entityType: 'SHIFT_REQUEST',
+    entityId: r.id,
+    previousState: { status: r.status },
+    newState: { status },
+    metadata: { type: r.type, ...extra },
+  };
 }

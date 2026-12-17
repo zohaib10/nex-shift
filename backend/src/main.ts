@@ -1,13 +1,15 @@
 import { NestFactory } from '@nestjs/core';
-import { ConsoleLogger, ValidationPipe } from '@nestjs/common';
+import { ValidationPipe } from '@nestjs/common';
 import { AppModule } from './app.module';
+import { AppLogger } from './common/app-logger';
 
 async function bootstrap() {
-  // Production logs are JSON lines (timestamp, level, context, message), so
-  // Better Stack can filter on fields. Locally they stay readable and coloured.
+  // Production logs are JSON lines (timestamp, level, context, message, and
+  // the requestId of the request that wrote them), so Better Stack can filter
+  // on fields. Locally they stay readable and coloured.
   const production = process.env.NODE_ENV === 'production';
   const app = await NestFactory.create(AppModule, {
-    logger: new ConsoleLogger({ json: production, colors: !production }),
+    logger: new AppLogger({ json: production, colors: !production }),
   });
 
   // Browsers may call the API only from the web app. FRONTEND_URL is that
@@ -23,6 +25,8 @@ async function bootstrap() {
     origin: origins,
     methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'],
     credentials: true,
+    // The web app may read the id of a request, to quote it when something fails.
+    exposedHeaders: ['X-Request-Id'],
   });
 
   // Enable validation globally
@@ -33,6 +37,10 @@ async function bootstrap() {
       transform: true,
     }),
   );
+
+  // Run shutdown hooks on SIGTERM (Render's deploys and restarts): flush
+  // queued events and disconnect from Kafka cleanly.
+  app.enableShutdownHooks();
 
   await app.listen(process.env.PORT ?? 3001);
 }

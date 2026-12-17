@@ -6,7 +6,7 @@ import {
   Logger,
   NotFoundException,
 } from '@nestjs/common';
-import type { User } from '@prisma/client';
+import type { MemberRequest, User } from '@prisma/client';
 import * as crypto from 'crypto';
 import { PrismaService } from '../prisma/prisma.service';
 import { EmailService } from '../email/email.service';
@@ -18,6 +18,7 @@ import {
   type InviteRole,
 } from '../organizations/roles';
 import { InviteMemberDto } from './dto/invite-member.dto';
+import { TransactionsService } from '../transactions/transactions.service';
 
 const INVITE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 
@@ -47,6 +48,7 @@ export class InvitesService {
     private prisma: PrismaService,
     private email: EmailService,
     private access: OrgAccessService,
+    private events: TransactionsService,
   ) {}
 
   /**
@@ -92,21 +94,37 @@ export class InvitesService {
 
     const token = crypto.randomBytes(32).toString('hex');
     const expiresAt = new Date(Date.now() + INVITE_TTL_MS);
-    const requests = await this.prisma.$transaction(
-      locationIds.map((locationId) =>
-        this.prisma.memberRequest.create({
-          data: {
-            orgId,
-            locationId,
-            email,
-            invitedById,
-            role: inviteRole,
-            token,
-            expiresAt,
-          },
-        }),
-      ),
-    );
+    const requests = await this.prisma.$transaction(async (tx) => {
+      const rows: MemberRequest[] = [];
+      for (const locationId of locationIds) {
+        rows.push(
+          await tx.memberRequest.create({
+            data: {
+              orgId,
+              locationId,
+              email,
+              invitedById,
+              role: inviteRole,
+              token,
+              expiresAt,
+            },
+          }),
+        );
+      }
+      // Never the email or the token: the invite's id stands for it.
+      await this.events.recordWithinTransaction(tx, {
+        action: 'MEMBER_INVITED',
+        userId: invitedById,
+        organizationId: orgId,
+        locationId: locationIds.length === 1 ? locationIds[0] : undefined,
+        role: inviterRole,
+        entityType: 'INVITE',
+        entityId: rows[0].id,
+        newState: { role: inviteRole, locationIds },
+        metadata: { locationCount: locationIds.length },
+      });
+      return rows;
+    });
 
     try {
       await this.email.send({
@@ -277,6 +295,21 @@ export class InvitesService {
           });
         }
       }
+
+      await this.events.recordWithinTransaction(tx, {
+        action: 'INVITE_ACCEPTED',
+        userId,
+        targetUserId: first.invitedById ?? undefined,
+        organizationId: first.orgId,
+        locationId: requests.length === 1 ? first.locationId : undefined,
+        entityType: 'INVITE',
+        entityId: first.id,
+        newState: {
+          role: inviteRole,
+          locationIds: requests.map((r) => r.locationId),
+        },
+        metadata: { alreadyMember: !!existing },
+      });
     });
 
     this.logger.log(

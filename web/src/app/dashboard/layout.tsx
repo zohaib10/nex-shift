@@ -7,6 +7,7 @@ import { OrgProvider } from "@/context/OrgContext";
 import { SidebarProvider } from "@/context/SidebarContext";
 import { hasSession } from "@/lib/session";
 import { AppSidebar } from "@/features/dashboard/components/sidebar/AppSidebar";
+import { PageViewTracker } from "@/features/analytics/components/PageViewTracker";
 
 export default function DashboardLayout({ children }: { children: React.ReactNode }) {
   const router = useRouter();
@@ -24,6 +25,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
 
   return (
     <OrgProvider>
+      <PageViewTracker />
       <SidebarProvider>
       <div className="flex h-[100svh] overflow-hidden bg-bg text-tx transition-colors duration-300">
         <AppSidebar />

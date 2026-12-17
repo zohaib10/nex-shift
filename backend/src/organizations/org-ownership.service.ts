@@ -11,6 +11,7 @@ import { assertRecentSignIn } from '../auth/recent-auth';
 import { audit } from '../common/audit-log';
 import { OrgAccessService } from './org-access.service';
 import { normalizeOrgRole } from './roles';
+import { TransactionsService } from '../transactions/transactions.service';
 
 /**
  * Handing an organization to someone else, or deleting it. Only the owner
@@ -24,6 +25,7 @@ export class OrgOwnershipService {
   constructor(
     private prisma: PrismaService,
     private access: OrgAccessService,
+    private events: TransactionsService,
   ) {}
 
   /**
@@ -94,6 +96,17 @@ export class OrgOwnershipService {
         where: { id: actor.id },
         data: { role: 'admin' },
       });
+      await this.events.recordWithinTransaction(tx, {
+        action: 'ORGANIZATION_OWNERSHIP_TRANSFERRED',
+        userId: actorId,
+        targetUserId: newOwnerId,
+        organizationId: orgId,
+        role: 'owner',
+        entityType: 'ORGANIZATION',
+        entityId: orgId,
+        previousState: { ownerId: actorId },
+        newState: { ownerId: newOwnerId },
+      });
     });
 
     audit(this.logger, {
@@ -132,7 +145,18 @@ export class OrgOwnershipService {
     }
 
     const members = await this.prisma.orgMember.count({ where: { orgId } });
-    await this.prisma.organization.delete({ where: { id: orgId } });
+    await this.prisma.$transaction([
+      this.prisma.organization.delete({ where: { id: orgId } }),
+      this.events.outbox({
+        action: 'ORGANIZATION_DELETED',
+        userId: actorId,
+        organizationId: orgId,
+        role: 'owner',
+        entityType: 'ORGANIZATION',
+        entityId: orgId,
+        metadata: { memberCount: members },
+      }),
+    ]);
     audit(this.logger, {
       event: 'organization.deleted',
       correlationId: randomUUID(),

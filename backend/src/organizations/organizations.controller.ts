@@ -6,6 +6,7 @@ import {
   HttpCode,
   HttpStatus,
   Param,
+  Patch,
   Post,
 } from '@nestjs/common';
 import type { User } from '@prisma/client';
@@ -14,6 +15,7 @@ import { CreateOrgDto } from './dto/create-org.dto';
 import { DeleteOrganizationDto } from './dto/delete-organization.dto';
 import { TransferOwnershipDto } from './dto/transfer-ownership.dto';
 import { ValidatePromoDto } from './dto/validate-promo.dto';
+import { UpdateOrgDto } from './dto/update-org.dto';
 import { OrganizationsService } from './organizations.service';
 import { OrgOwnershipService } from './org-ownership.service';
 
@@ -40,6 +42,16 @@ export class OrganizationsController {
   @Get('mine')
   getMyOrgs(@CurrentUser() user: User) {
     return this.organizations.getUserOrgs(user.id);
+  }
+
+  /** Owners and admins: the organization's name, industry, phone and website. */
+  @Patch(':orgId')
+  update(
+    @CurrentUser() user: User,
+    @Param('orgId') orgId: string,
+    @Body() dto: UpdateOrgDto,
+  ) {
+    return this.organizations.updateOrg(orgId, user.id, dto);
   }
 
   @Get('membership')

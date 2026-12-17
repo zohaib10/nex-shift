@@ -7,7 +7,7 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 import * as crypto from 'crypto';
-import type { User } from '@prisma/client';
+import { Prisma, type User } from '@prisma/client';
 import type { User as SupabaseUser } from '@supabase/supabase-js';
 import { PrismaService } from '../prisma/prisma.service';
 import { SupabaseService } from '../supabase/supabase.service';
@@ -16,6 +16,10 @@ import { verificationCodeEmail } from '../email/templates/verification-code.emai
 import { passwordResetEmail } from '../email/templates/password-reset.email';
 import { SignupDto } from './dto/signup.dto';
 import { UpdatePreferencesDto } from './dto/update-preferences.dto';
+import { UpdateProfileDto } from './dto/update-profile.dto';
+import { TransactionsService } from '../transactions/transactions.service';
+import { signInEvent } from './sign-in-event';
+import { normalizeUsPhone } from '../common/phone';
 
 const CODE_TTL_MS = 15 * 60 * 1000;
 const CODE_MAX_ATTEMPTS = 5;
@@ -31,10 +35,16 @@ export class AuthService {
     private prisma: PrismaService,
     private supabase: SupabaseService,
     private email: EmailService,
+    private events: TransactionsService,
   ) {}
 
   async signup(dto: SignupDto) {
     const email = dto.email.toLowerCase();
+    // Checked before anything is created: one stored format, +15551234567.
+    const phoneNumber = normalizeUsPhone(dto.phoneNumber);
+    if (!phoneNumber) {
+      throw new BadRequestException('Please enter a valid US phone number');
+    }
 
     const existingUser = await this.prisma.user.findUnique({
       where: { email },
@@ -63,17 +73,28 @@ export class AuthService {
     // fails, delete the Supabase user: a retry then starts from nothing.
     let user: User;
     try {
-      user = await this.prisma.user.create({
-        data: {
-          supabaseId: supabaseUser.id,
-          firstName: dto.firstName,
-          lastName: dto.lastName,
-          email,
-          phoneNumber: dto.phoneNumber,
-          emailVerified: false,
-          phoneVerified: false,
-        },
-      });
+      const id = crypto.randomUUID();
+      [user] = await this.prisma.$transaction([
+        this.prisma.user.create({
+          data: {
+            id,
+            supabaseId: supabaseUser.id,
+            firstName: dto.firstName,
+            lastName: dto.lastName,
+            email,
+            phoneNumber,
+            emailVerified: false,
+            phoneVerified: false,
+          },
+        }),
+        this.events.outbox({
+          action: 'USER_REGISTERED',
+          userId: id,
+          entityType: 'USER',
+          entityId: id,
+          metadata: { authProvider: 'EMAIL', reportedBy: 'SERVER' },
+        }),
+      ]);
     } catch (error) {
       this.logger.error(
         `signup: user row failed, removing Supabase user ${supabaseUser.id}: ${(error as Error).message}`,
@@ -113,18 +134,83 @@ export class AuthService {
     };
   }
 
+  /**
+   * Your own name and phone. The phone is stored as +15551234567 (empty
+   * clears it). The event says which fields changed, never their values:
+   * names and numbers are personal.
+   */
+  async updateProfile(user: User, dto: UpdateProfileDto) {
+    const data: {
+      firstName?: string;
+      lastName?: string;
+      phoneNumber?: string;
+    } = {};
+    if (dto.firstName !== undefined) data.firstName = dto.firstName.trim();
+    if (dto.lastName !== undefined) data.lastName = dto.lastName.trim();
+    if (dto.firstName !== undefined && !data.firstName) {
+      throw new BadRequestException('Please enter your first name');
+    }
+    if (dto.lastName !== undefined && !data.lastName) {
+      throw new BadRequestException('Please enter your last name');
+    }
+    if (dto.phoneNumber !== undefined) {
+      const raw = dto.phoneNumber.trim();
+      const phone = raw ? normalizeUsPhone(raw) : '';
+      if (phone === null) {
+        throw new BadRequestException('Please enter a valid US phone number');
+      }
+      data.phoneNumber = phone;
+    }
+    const changed = (Object.keys(data) as (keyof typeof data)[]).filter(
+      (k) => data[k] !== user[k],
+    );
+    if (changed.length === 0) return this.toProfile(user);
+
+    const [updated] = await this.prisma.$transaction([
+      this.prisma.user.update({ where: { id: user.id }, data }),
+      this.events.outbox({
+        action: 'PROFILE_UPDATED',
+        userId: user.id,
+        entityType: 'USER',
+        entityId: user.id,
+        metadata: { changedFields: changed },
+      }),
+    ]);
+    this.logger.log(
+      `profile: updated user=${user.id} fields=${changed.join(',')}`,
+    );
+    return this.toProfile(updated);
+  }
+
   async updatePreferences(user: User, dto: UpdatePreferencesDto) {
-    const updated = await this.prisma.user.update({
-      where: { id: user.id },
-      data: {
-        ...(dto.hiddenDashboardCards
-          ? { hiddenDashboardCards: [...new Set(dto.hiddenDashboardCards)] }
-          : {}),
-        ...(dto.mutedPushCategories
-          ? { mutedPushCategories: [...new Set(dto.mutedPushCategories)] }
-          : {}),
-      },
-    });
+    const data = {
+      ...(dto.hiddenDashboardCards
+        ? { hiddenDashboardCards: [...new Set(dto.hiddenDashboardCards)] }
+        : {}),
+      ...(dto.mutedPushCategories
+        ? { mutedPushCategories: [...new Set(dto.mutedPushCategories)] }
+        : {}),
+    };
+    const [updated] = await this.prisma.$transaction([
+      this.prisma.user.update({ where: { id: user.id }, data }),
+      this.events.outbox({
+        action: 'PREFERENCES_UPDATED',
+        userId: user.id,
+        entityType: 'USER',
+        entityId: user.id,
+        // The caller's row is already loaded: no read just for the event.
+        previousState: {
+          ...(data.hiddenDashboardCards
+            ? { hiddenDashboardCards: user.hiddenDashboardCards }
+            : {}),
+          ...(data.mutedPushCategories
+            ? { mutedPushCategories: user.mutedPushCategories }
+            : {}),
+        },
+        newState: data,
+        metadata: { changedFields: Object.keys(data) },
+      }),
+    ]);
     return this.toProfile(updated);
   }
 
@@ -274,6 +360,13 @@ export class AuthService {
         where: { id: user.id },
         data: { emailVerified: true },
       }),
+      this.events.outbox({
+        action: 'EMAIL_VERIFIED',
+        userId: user.id,
+        entityType: 'USER',
+        entityId: user.id,
+        metadata: { reportedBy: 'SERVER' },
+      }),
     ]);
 
     this.logger.log(`verification: email verified user=${user.id}`);
@@ -306,24 +399,34 @@ export class AuthService {
     }
 
     // Invalidate any existing unused tokens for this user
-    await this.prisma.passwordResetToken.updateMany({
-      where: { userId: user.id, usedAt: null },
-      data: { usedAt: new Date() },
-    });
-
     // One reset, two ways to use it: the link (web) or the code (app).
     const token = crypto.randomBytes(32).toString('hex');
     const code = this.email.testMode
       ? TEST_MODE_CODE
       : crypto.randomInt(0, 1_000_000).toString().padStart(6, '0');
-    await this.prisma.passwordResetToken.create({
-      data: {
-        token,
+    await this.prisma.$transaction([
+      // Invalidate any existing unused tokens for this user
+      this.prisma.passwordResetToken.updateMany({
+        where: { userId: user.id, usedAt: null },
+        data: { usedAt: new Date() },
+      }),
+      this.prisma.passwordResetToken.create({
+        data: {
+          token,
+          userId: user.id,
+          codeHash: this.hashResetCode(user.id, code),
+          expiresAt: new Date(Date.now() + 15 * 60 * 1000), // 15 minutes
+        },
+      }),
+      // Never the token or the code.
+      this.events.outbox({
+        action: 'PASSWORD_RESET_REQUESTED',
         userId: user.id,
-        codeHash: this.hashResetCode(user.id, code),
-        expiresAt: new Date(Date.now() + 15 * 60 * 1000), // 15 minutes
-      },
-    });
+        entityType: 'USER',
+        entityId: user.id,
+        metadata: { reportedBy: 'SERVER' },
+      }),
+    ]);
 
     try {
       await this.email.send({
@@ -451,6 +554,13 @@ export class AuthService {
         where: { id: resetToken.userId },
         data: { emailVerified: true },
       }),
+      this.events.outbox({
+        action: 'PASSWORD_RESET_COMPLETED',
+        userId: resetToken.userId,
+        entityType: 'USER',
+        entityId: resetToken.userId,
+        metadata: { reportedBy: 'SERVER' },
+      }),
     ]);
 
     this.logger.log(`password-reset: completed user=${resetToken.userId}`);
@@ -465,7 +575,7 @@ export class AuthService {
    * verified email, so an existing account keeps its supabaseId; we never link
    * DB rows by email here.
    */
-  async sync(supabaseUser: SupabaseUser) {
+  async sync(supabaseUser: SupabaseUser, accessToken?: string) {
     const existing = await this.prisma.user.findUnique({
       where: { supabaseId: supabaseUser.id },
     });
@@ -473,6 +583,7 @@ export class AuthService {
       // AuthGuard already refuses deleted accounts; never revive one here.
       if (existing.deletedAt)
         throw new UnauthorizedException('Account not found');
+      await this.recordSignIn(existing.id, supabaseUser, accessToken);
       return this.toProfile(existing);
     }
 
@@ -496,20 +607,81 @@ export class AuthService {
     const names: string[] = (meta.full_name ?? meta.name ?? '')
       .split(' ')
       .filter(Boolean);
-    const user = await this.prisma.user.create({
-      data: {
-        supabaseId: supabaseUser.id,
-        email,
-        firstName: meta.given_name || names[0] || 'User',
-        lastName: meta.family_name || names.slice(1).join(' '),
-        phoneNumber: '',
-        emailVerified: true,
-        phoneVerified: false,
-      },
-    });
+    const id = crypto.randomUUID();
+    const provider = (
+      supabaseUser.app_metadata?.provider ?? 'unknown'
+    ).toUpperCase();
+    let user: User;
+    try {
+      [user] = await this.prisma.$transaction([
+        this.prisma.user.create({
+          data: {
+            id,
+            supabaseId: supabaseUser.id,
+            email,
+            firstName: meta.given_name || names[0] || 'User',
+            lastName: meta.family_name || names.slice(1).join(' '),
+            phoneNumber: '',
+            emailVerified: true,
+            phoneVerified: false,
+          },
+        }),
+        this.events.outbox({
+          action: 'USER_REGISTERED',
+          userId: id,
+          entityType: 'USER',
+          entityId: id,
+          metadata: {
+            authProvider: provider === 'EMAIL' ? 'EMAIL' : provider,
+            reportedBy: 'SERVER',
+          },
+        }),
+      ]);
+    } catch (e) {
+      // Two first syncs at once (a double-mounted page, two tabs): the other
+      // one created the account a moment ago. Answer with that account.
+      if (
+        e instanceof Prisma.PrismaClientKnownRequestError &&
+        e.code === 'P2002'
+      ) {
+        const raced = await this.prisma.user.findUnique({
+          where: { supabaseId: supabaseUser.id },
+        });
+        if (raced && !raced.deletedAt) {
+          await this.recordSignIn(raced.id, supabaseUser, accessToken);
+          return this.toProfile(raced);
+        }
+        throw new ConflictException(
+          'An account with this email already exists',
+        );
+      }
+      throw e;
+    }
     this.logger.log(
       `sync: created user=${user.id} provider=${supabaseUser.app_metadata?.provider ?? 'unknown'}`,
     );
+    await this.recordSignIn(user.id, supabaseUser, accessToken);
     return this.toProfile(user);
+  }
+
+  /**
+   * USER_LOGGED_IN, once per real sign-in however often the apps sync (see
+   * sign-in-event.ts). One insert that's ignored when the sign-in is already
+   * recorded. A failure is logged and doesn't stop the sign-in.
+   */
+  private async recordSignIn(
+    userId: string,
+    supabaseUser: SupabaseUser,
+    accessToken: string | undefined,
+  ) {
+    const event = signInEvent(userId, supabaseUser, accessToken);
+    if (!event) return;
+    await this.events
+      .recordDurable(event)
+      .catch((e: Error) =>
+        this.logger.warn(
+          `sync: sign-in event not saved user=${userId}: ${e.name}`,
+        ),
+      );
   }
 }

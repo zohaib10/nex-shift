@@ -83,7 +83,7 @@ export function LocationStep({ values, errors, timezoneLabel, onChange }: Locati
             <Map className="absolute left-[13px] top-1/2 -translate-y-1/2 w-[16px] h-[16px] text-tx3" />
             <input
               type="text"
-              placeholder="Dallas"
+              placeholder="Berkeley"
               autoComplete="address-level2"
               value={values.locationCity}
               onChange={(e) => onChange("locationCity", e.target.value)}
@@ -95,7 +95,7 @@ export function LocationStep({ values, errors, timezoneLabel, onChange }: Locati
           <label className={labelClass}>State {required}</label>
           <input
             type="text"
-            placeholder="TX"
+            placeholder="CA"
             maxLength={2}
             autoComplete="address-level1"
             value={values.locationState}
@@ -108,7 +108,7 @@ export function LocationStep({ values, errors, timezoneLabel, onChange }: Locati
           <input
             type="text"
             inputMode="numeric"
-            placeholder="75201"
+            placeholder="94704"
             maxLength={5}
             autoComplete="postal-code"
             value={values.locationZip}

@@ -19,6 +19,8 @@ import { AppleModule } from './apple/apple.module';
 import { AccountsModule } from './accounts/accounts.module';
 import { PushModule } from './push/push.module';
 import { RequestLoggerMiddleware } from './common/request-logger.middleware';
+import { KafkaModule } from './kafka/kafka.module';
+import { TransactionsModule } from './transactions/transactions.module';
 
 @Module({
   imports: [
@@ -39,6 +41,9 @@ import { RequestLoggerMiddleware } from './common/request-logger.middleware';
     AppleModule,
     AccountsModule,
     PushModule,
+    // Event tracking (Kafka; off unless KAFKA_ENABLED=true)
+    KafkaModule,
+    TransactionsModule,
   ],
 })
 export class AppModule implements NestModule {

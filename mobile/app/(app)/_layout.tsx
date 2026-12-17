@@ -1,6 +1,7 @@
 import { Stack } from "expo-router";
 import { OrgProvider } from "@/context/OrgContext";
 import { PushNotifications } from "@/features/notifications/components/PushNotifications";
+import { ActivityTracker } from "@/features/analytics/components/ActivityTracker";
 import { useColors } from "@/theme/useColors";
 import { fontFor } from "@/theme/fonts";
 
@@ -15,6 +16,7 @@ export default function AppLayout() {
   return (
     <OrgProvider>
       <PushNotifications />
+      <ActivityTracker />
       <Stack
         screenOptions={{
           headerStyle: { backgroundColor: c.surf },

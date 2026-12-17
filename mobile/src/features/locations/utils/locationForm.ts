@@ -15,6 +15,13 @@ export type LocationErrors = Partial<Record<keyof LocationValues, string>>;
 
 export const EMPTY_LOCATION: LocationValues = { name: "", address: "", city: "", state: "", zip: "" };
 
+/** Placeholder addresses, as on the web: Berkeley for the first location (sign-up), San Francisco for adding one later. */
+export const EXAMPLE_ADDRESS = {
+  firstLocation: { city: "Berkeley", state: "CA", zip: "94704" },
+  addLocation: { city: "San Francisco", state: "CA", zip: "94103" },
+} as const;
+export type ExampleAddress = (typeof EXAMPLE_ADDRESS)[keyof typeof EXAMPLE_ADDRESS];
+
 /** `timezoneProblem`: the backend's reason the state / ZIP don't fit (e.g. "ZIP 75201 is in TX, not CA"). */
 export function validateLocation(v: LocationValues, timezoneProblem: string | null): LocationErrors {
   const e: LocationErrors = {};

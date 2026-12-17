@@ -146,7 +146,7 @@ export function LocationPanel({
             <Map className="absolute left-[13px] top-1/2 -translate-y-1/2 w-[15px] h-[15px] text-tx3" strokeWidth={2} />
             <input
               type="text"
-              placeholder="Dallas"
+              placeholder="San Francisco"
               autoComplete="address-level2"
               value={city}
               onChange={(e) => setCity(e.target.value)}
@@ -162,7 +162,7 @@ export function LocationPanel({
               <label className="block text-[0.78rem] font-[500] text-tx2 mb-[6px]">State <span className="text-red-500">*</span></label>
               <input
                 type="text"
-                placeholder="TX"
+                placeholder="CA"
                 maxLength={2}
                 autoComplete="address-level1"
                 value={state}
@@ -175,7 +175,7 @@ export function LocationPanel({
               <input
                 type="text"
                 inputMode="numeric"
-                placeholder="75201"
+                placeholder="94103"
                 maxLength={5}
                 autoComplete="postal-code"
                 value={zip}

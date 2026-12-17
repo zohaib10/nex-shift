@@ -3,7 +3,8 @@
 import * as React from "react";
 import { Building2, Phone, Globe } from "lucide-react";
 
-const INDUSTRY_OPTIONS = [
+/** The industries offered at onboarding and in Settings. "Other Healthcare" asks for a description. */
+export const INDUSTRY_OPTIONS = [
   "Medical Clinic",
   "Hospital / Health System",
   "Urgent Care",

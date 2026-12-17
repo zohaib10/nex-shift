@@ -1,4 +1,5 @@
 import type { Logger } from '@nestjs/common';
+import { currentRequest } from './request-context';
 
 /**
  * Security-relevant events (account deletion, ownership changes), logged as
@@ -24,6 +25,12 @@ export interface AuditEvent {
   event: AuditEventName;
   /** Ties together every event of one operation (and its retries' log lines). */
   correlationId: string;
+  /**
+   * The HTTP request that caused it, filled in automatically when there is
+   * one (not for scheduled retries): links the operation to that request's
+   * other log lines and its client.
+   */
+  requestId?: string;
   /** The account the event is about. */
   userId: string;
   /** Who did it, when not the account itself. */
@@ -42,7 +49,13 @@ const WARNINGS: AuditEventName[] = [
 ];
 
 export function audit(logger: Logger, e: AuditEvent) {
-  const entry = { audit: true, at: new Date().toISOString(), ...e };
+  const req = currentRequest();
+  const entry = {
+    audit: true,
+    at: new Date().toISOString(),
+    ...(req ? { requestId: req.requestId, client: req.client } : {}),
+    ...e,
+  };
   if (FAILURES.includes(e.event)) logger.error(entry);
   else if (WARNINGS.includes(e.event)) logger.warn(entry);
   else logger.log(entry);

@@ -3,6 +3,7 @@ import type { ConfigService } from '@nestjs/config';
 import type { PrismaService } from '../prisma/prisma.service';
 import { ExpoPushClient, type ExpoPushMessage } from './expo-push-client';
 import { PushService } from './push.service';
+import { fakeTransactions } from '../test-utils/transactions';
 
 const token = (n: number) =>
   `ExponentPushToken[device${String(n).padStart(4, '0')}]`;
@@ -21,6 +22,7 @@ function setup(
   const service = new PushService(
     { get: (k: string) => env[k] } as unknown as ConfigService,
     prisma as unknown as PrismaService,
+    fakeTransactions(),
   );
   return { service, prisma };
 }

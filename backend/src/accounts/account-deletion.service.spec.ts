@@ -13,6 +13,7 @@ import type { ShiftNotificationsService } from '../shifts/shift-notifications.se
 import { AppleApiError } from '../apple/apple-client';
 import { tokenSignedIn } from '../test-utils/tokens';
 import { AccountDeletionService } from './account-deletion.service';
+import { fakeTransactions } from '../test-utils/transactions';
 
 const EMAIL = 'jane@clinic.com';
 const FRESH = tokenSignedIn(60);
@@ -79,6 +80,7 @@ function setup(o: Options = {}) {
     emailVerificationCode: { deleteMany: deleteMany() },
     passwordResetToken: { deleteMany: deleteMany() },
     pushDevice: { deleteMany: deleteMany() },
+    transactionEvent: { deleteMany: deleteMany() },
     shift: {
       findMany: jest
         .fn()
@@ -114,6 +116,7 @@ function setup(o: Options = {}) {
     supabase as unknown as SupabaseService,
     apple as unknown as AppleService,
     notifications as unknown as ShiftNotificationsService,
+    fakeTransactions(),
   );
   return { service, db, supabase, apple, notifications };
 }

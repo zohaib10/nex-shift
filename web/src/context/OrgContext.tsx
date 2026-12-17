@@ -2,6 +2,7 @@
 
 import React, { createContext, useContext, useEffect, useState, useCallback } from "react";
 import api from "@/lib/api";
+import { track } from "@/lib/analytics";
 import { isOrgAdmin, type LocationRole, type OrgRole } from "@/lib/roles";
 import type { WeeklyWindow } from "@/lib/weekly-hours/draft";
 
@@ -23,6 +24,12 @@ export interface OrgLocation {
 export interface UserOrg {
   id: string;
   name: string;
+  /** Set at onboarding, editable by owners and admins in Settings. */
+  type?: string;
+  typeOther?: string | null;
+  /** +15551234567 */
+  phone?: string | null;
+  website?: string | null;
   role: OrgRole;
   /** Admins see every location; members only the ones they belong to. */
   locations: OrgLocation[];
@@ -38,6 +45,8 @@ interface OrgContextValue {
   addLocationToOrg: (orgId: string, loc: OrgLocation) => void;
   /** After an edit: replaces the location's fields, keeping the user's role there. */
   updateLocationInOrg: (orgId: string, loc: Omit<OrgLocation, "role">) => void;
+  /** After editing the organization's details in Settings. */
+  updateOrgDetails: (orgId: string, details: Pick<UserOrg, "name" | "type" | "typeOther" | "phone" | "website">) => void;
   /** After an ownership transfer: the user's new role in that org. */
   setOrgRole: (orgId: string, role: OrgRole) => void;
   /** After deleting an org: drops it and switches to the next one, if any. */
@@ -82,7 +91,17 @@ export function OrgProvider({ children }: { children: React.ReactNode }) {
   const setActiveOrgId = useCallback((id: string) => {
     setActiveOrgIdState(id);
     setActiveLocId(null); // reset location whenever org changes
+    track("ORGANIZATION_SWITCHED", { organizationId: id });
   }, []);
+
+  /** The person picking a location (or all locations) in the switcher. */
+  const pickLocation = useCallback(
+    (id: string | null) => {
+      setActiveLocId(id);
+      track("LOCATION_SWITCHED", { organizationId: activeOrgId, locationId: id, metadata: { view: id ? "location" : "all" } });
+    },
+    [activeOrgId]
+  );
 
   const addOrg = useCallback((org: UserOrg) => {
     setOrgs((prev) => [...prev, org]);
@@ -107,6 +126,13 @@ export function OrgProvider({ children }: { children: React.ReactNode }) {
       )
     );
   }, []);
+
+  const updateOrgDetails = useCallback(
+    (orgId: string, details: Pick<UserOrg, "name" | "type" | "typeOther" | "phone" | "website">) => {
+      setOrgs((prev) => prev.map((o) => (o.id === orgId ? { ...o, ...details } : o)));
+    },
+    []
+  );
 
   const setOrgRole = useCallback((orgId: string, role: OrgRole) => {
     setOrgs((prev) => prev.map((o) => (o.id === orgId ? { ...o, role } : o)));
@@ -139,10 +165,11 @@ export function OrgProvider({ children }: { children: React.ReactNode }) {
         activeOrg,
         activeLocId: effectiveLocId,
         setActiveOrgId,
-        setActiveLocId,
+        setActiveLocId: pickLocation,
         addOrg,
         addLocationToOrg,
         updateLocationInOrg,
+        updateOrgDetails,
         setOrgRole,
         removeOrg,
         isLoading,
