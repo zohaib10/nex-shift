@@ -6,6 +6,7 @@ import {
   Logger,
   NotFoundException,
 } from '@nestjs/common';
+import { randomUUID } from 'crypto';
 import type { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { OrgAccessService } from '../organizations/org-access.service';
@@ -22,6 +23,24 @@ import {
 import { CreateShiftDto } from './dto/create-shift.dto';
 import { UpdateShiftDto } from './dto/update-shift.dto';
 import { MAX_SHIFT_HOURS, VISIBLE_TO_STAFF } from './shift-status';
+import { TransactionsService } from '../transactions/transactions.service';
+import { changedFields, toJson } from '../transactions/transaction-event';
+
+/** What a shift event records: ids, times and status. Never notes (free text). */
+const shiftState = (s: {
+  userId: string | null;
+  positionId: string | null;
+  startsAt: Date;
+  endsAt: Date;
+  status?: string;
+}) =>
+  toJson({
+    userId: s.userId,
+    positionId: s.positionId,
+    startsAt: s.startsAt,
+    endsAt: s.endsAt,
+    status: s.status,
+  })!;
 
 const SHIFT_SELECT = {
   id: true,
@@ -72,6 +91,7 @@ export class ShiftsService {
     private availability: AvailabilityService,
     private notify: ShiftNotificationsService,
     private requests: ShiftRequestsService,
+    private events: TransactionsService,
   ) {}
 
   /**
@@ -173,15 +193,34 @@ export class ShiftsService {
       endsAt: new Date(dto.endsAt),
     };
     const location = await this.validate(draft);
-    const created = await this.prisma.shift.create({
-      data: {
-        ...draft,
-        ...(await this.responseFields(draft, location.timezone)),
-        notes: dto.notes?.trim() || null,
-        createdById,
-      },
-      select: SHIFT_SELECT,
-    });
+    const response = await this.responseFields(draft, location.timezone);
+    const id = randomUUID();
+    const [created] = await this.prisma.$transaction([
+      this.prisma.shift.create({
+        data: {
+          id,
+          ...draft,
+          ...response,
+          notes: dto.notes?.trim() || null,
+          createdById,
+        },
+        select: SHIFT_SELECT,
+      }),
+      this.events.outbox({
+        action: 'SHIFT_CREATED',
+        userId: createdById,
+        targetUserId: draft.userId ?? undefined,
+        organizationId: orgId,
+        locationId: draft.locationId,
+        entityType: 'SHIFT',
+        entityId: id,
+        newState: shiftState({ ...draft, status: 'draft' }),
+        metadata: {
+          open: !draft.userId,
+          needsResponse: !!response.responseStatus,
+        },
+      }),
+    ]);
     this.logger.log(
       `shift: created id=${created.id} org=${orgId} location=${draft.locationId} by=${createdById} open=${!draft.userId}`,
     );
@@ -221,22 +260,44 @@ export class ShiftsService {
       shift.status === 'published' && reassessed
         ? await this.notify.load(shift.id)
         : null;
-    const updated = await this.prisma.shift.update({
-      where: { id: shift.id },
-      data: {
-        ...(reassessed
-          ? await this.responseFields(draft, location.timezone)
-          : {}),
-        userId: draft.userId,
-        positionId: draft.positionId,
-        startsAt: draft.startsAt,
-        endsAt: draft.endsAt,
-        ...(dto.notes !== undefined
-          ? { notes: dto.notes?.trim() || null }
-          : {}),
-      },
-      select: SHIFT_SELECT,
-    });
+    const response = reassessed
+      ? await this.responseFields(draft, location.timezone)
+      : {};
+    const previousState = shiftState(shift);
+    const newState = shiftState({ ...draft, status: shift.status });
+    const [updated] = await this.prisma.$transaction([
+      this.prisma.shift.update({
+        where: { id: shift.id },
+        data: {
+          ...response,
+          userId: draft.userId,
+          positionId: draft.positionId,
+          startsAt: draft.startsAt,
+          endsAt: draft.endsAt,
+          ...(dto.notes !== undefined
+            ? { notes: dto.notes?.trim() || null }
+            : {}),
+        },
+        select: SHIFT_SELECT,
+      }),
+      this.events.outbox({
+        action: 'SHIFT_UPDATED',
+        userId: actorId,
+        targetUserId: draft.userId ?? undefined,
+        organizationId: orgId,
+        locationId: shift.locationId,
+        entityType: 'SHIFT',
+        entityId: shift.id,
+        previousState,
+        newState,
+        metadata: {
+          changedFields: changedFields(previousState, newState),
+          reassigned,
+          retimed,
+          notesChanged: dto.notes !== undefined,
+        },
+      }),
+    ]);
     // A request made against the old person or times no longer applies.
     if (reassessed) await this.requests.closeForShift(shift.id);
     this.logger.log(
@@ -261,7 +322,19 @@ export class ShiftsService {
     // Loaded before deleting: the email needs the assignee and times.
     const forEmail =
       shift.status === 'published' ? await this.notify.load(shift.id) : null;
-    await this.prisma.shift.delete({ where: { id: shift.id } });
+    await this.prisma.$transaction([
+      this.prisma.shift.delete({ where: { id: shift.id } }),
+      this.events.outbox({
+        action: 'SHIFT_DELETED',
+        userId: actorId,
+        targetUserId: shift.userId ?? undefined,
+        organizationId: orgId,
+        locationId: shift.locationId,
+        entityType: 'SHIFT',
+        entityId: shift.id,
+        previousState: shiftState(shift),
+      }),
+    ]);
     this.logger.log(
       `shift: deleted id=${shift.id} org=${orgId} by=${actorId} status=${shift.status}`,
     );
@@ -278,11 +351,24 @@ export class ShiftsService {
     if (shift.endsAt <= new Date()) {
       throw new BadRequestException("A shift that's over can't be cancelled");
     }
-    const cancelled = await this.prisma.shift.update({
-      where: { id: shift.id },
-      data: { status: 'cancelled', cancelledAt: new Date() },
-      select: SHIFT_SELECT,
-    });
+    const [cancelled] = await this.prisma.$transaction([
+      this.prisma.shift.update({
+        where: { id: shift.id },
+        data: { status: 'cancelled', cancelledAt: new Date() },
+        select: SHIFT_SELECT,
+      }),
+      this.events.outbox({
+        action: 'SHIFT_CANCELLED',
+        userId: actorId,
+        targetUserId: shift.userId ?? undefined,
+        organizationId: orgId,
+        locationId: shift.locationId,
+        entityType: 'SHIFT',
+        entityId: shift.id,
+        previousState: { status: shift.status },
+        newState: { status: 'cancelled' },
+      }),
+    ]);
     await this.requests.closeForShift(shift.id);
     this.logger.log(
       `shift: cancelled id=${shift.id} org=${orgId} by=${actorId}`,
@@ -313,11 +399,25 @@ export class ShiftsService {
     this.logger.log(
       `shift: no-show ${noShow ? 'marked' : 'cleared'} id=${shift.id} org=${orgId} by=${actorId}`,
     );
-    return this.prisma.shift.update({
-      where: { id: shift.id },
-      data: { noShowAt: noShow ? new Date() : null },
-      select: SHIFT_SELECT,
-    });
+    const [marked] = await this.prisma.$transaction([
+      this.prisma.shift.update({
+        where: { id: shift.id },
+        data: { noShowAt: noShow ? new Date() : null },
+        select: SHIFT_SELECT,
+      }),
+      this.events.outbox({
+        action: 'SHIFT_NO_SHOW_UPDATED',
+        userId: actorId,
+        targetUserId: shift.userId,
+        organizationId: orgId,
+        locationId: shift.locationId,
+        entityType: 'SHIFT',
+        entityId: shift.id,
+        previousState: { noShow: !!shift.noShowAt },
+        newState: { noShow },
+      }),
+    ]);
+    return marked;
   }
 
   /**
@@ -342,18 +442,32 @@ export class ShiftsService {
         'This shift has started, so it can no longer be declined',
       );
     }
-    const answered = await this.prisma.shift.update({
-      where: { id: shift.id },
-      data: accept
-        ? { responseStatus: 'accepted', respondedAt: new Date() }
-        : {
-            responseStatus: 'declined',
-            respondedAt: new Date(),
-            declinedById: userId,
-            userId: null,
-          },
-      select: SHIFT_SELECT,
-    });
+    const [answered] = await this.prisma.$transaction([
+      this.prisma.shift.update({
+        where: { id: shift.id },
+        data: accept
+          ? { responseStatus: 'accepted', respondedAt: new Date() }
+          : {
+              responseStatus: 'declined',
+              respondedAt: new Date(),
+              declinedById: userId,
+              userId: null,
+            },
+        select: SHIFT_SELECT,
+      }),
+      this.events.outbox({
+        action: accept ? 'SHIFT_ACCEPTED' : 'SHIFT_DECLINED',
+        userId,
+        organizationId: orgId,
+        locationId: shift.locationId,
+        entityType: 'SHIFT',
+        entityId: shift.id,
+        previousState: { responseStatus: 'pending', userId },
+        newState: accept
+          ? { responseStatus: 'accepted', userId }
+          : { responseStatus: 'declined', userId: null },
+      }),
+    ]);
     this.logger.log(
       `shift: ${accept ? 'accepted' : 'declined'} by assignee id=${shift.id} org=${orgId} user=${userId}`,
     );
@@ -393,10 +507,24 @@ export class ShiftsService {
       select: { id: true },
     });
     const ids = drafts.map((d) => d.id);
-    const { count } = await this.prisma.shift.updateMany({
-      where: { id: { in: ids }, status: 'draft' },
-      data: { status: 'published' },
-    });
+    const [{ count }] = await this.prisma.$transaction([
+      this.prisma.shift.updateMany({
+        where: { id: { in: ids }, status: 'draft' },
+        data: { status: 'published' },
+      }),
+      this.events.outbox({
+        action: 'SCHEDULE_PUBLISHED',
+        organizationId: orgId,
+        locationId,
+        entityType: 'LOCATION',
+        entityId: locationId,
+        metadata: {
+          shiftCount: ids.length,
+          from: from.toISOString(),
+          to: to.toISOString(),
+        },
+      }),
+    ]);
     this.logger.log(
       `shift: published count=${count} org=${orgId} location=${locationId}`,
     );

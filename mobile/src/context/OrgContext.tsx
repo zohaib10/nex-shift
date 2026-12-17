@@ -2,6 +2,7 @@ import * as React from "react";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useQuery } from "@tanstack/react-query";
 import api, { type ApiError } from "@/lib/api";
+import { track } from "@/lib/analytics";
 import { isOrgAdmin, type LocationRole, type OrgRole } from "@/lib/roles";
 import type { WeeklyWindow } from "@/lib/weekly-hours/draft";
 
@@ -24,6 +25,12 @@ export interface OrgLocation {
 export interface UserOrg {
   id: string;
   name: string;
+  /** Set at onboarding, editable by owners and admins (Organization settings). */
+  type?: string;
+  typeOther?: string | null;
+  /** +15551234567 */
+  phone?: string | null;
+  website?: string | null;
   role: OrgRole;
   locations: OrgLocation[];
 }
@@ -66,11 +73,14 @@ export function OrgProvider({ children }: { children: React.ReactNode }) {
     setLocState(null);
     void AsyncStorage.setItem(ORG_KEY, id);
     void AsyncStorage.removeItem(LOC_KEY);
+    track("ORGANIZATION_SWITCHED", { organizationId: id });
   }, []);
 
   const setActiveLocId = React.useCallback((id: string | null) => {
     setLocState(id);
     void (id ? AsyncStorage.setItem(LOC_KEY, id) : AsyncStorage.removeItem(LOC_KEY));
+    // The server finds the location's organization (and checks it's theirs).
+    track("LOCATION_SWITCHED", { locationId: id, metadata: { view: id ? "location" : "all" } });
   }, []);
 
   const activeOrg = orgs.find((o) => o.id === activeOrgId) ?? orgs[0] ?? null;

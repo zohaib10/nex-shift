@@ -7,6 +7,7 @@ import { AppleSignInError, signInWithApple as appleFlow } from "@/features/auth/
 import { GoogleSignInError, signInWithGoogle as googleFlow } from "@/features/auth/utils/google";
 import { supabase } from "@/lib/supabase";
 import { setPushUser, stopPushOnThisPhone, unregisterDevices } from "@/features/notifications/utils/push";
+import { flushAnalytics, resetAnalytics, track } from "@/lib/analytics";
 
 export interface Profile {
   id: string;
@@ -38,6 +39,8 @@ interface AuthValue {
   verifyEmail: (email: string, code: string) => Promise<Profile>;
   /** `local`: forget the session on this device only, without asking Supabase (e.g. after the account is deleted). */
   signOut: (options?: { local?: boolean }) => Promise<void>;
+  /** After editing your details: the saved profile from PATCH /auth/me. */
+  replaceProfile: (profile: Profile) => void;
 }
 
 const AuthContext = React.createContext<AuthValue | null>(null);
@@ -191,6 +194,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         // Every way of signing out ends here, including a session that expired
         // or was ended elsewhere: nothing more should reach this phone.
         void stopPushOnThisPhone();
+        // Nor should anything queued be sent as whoever signs in next.
+        resetAnalytics();
       }
     });
     // Signed out for an unverified email: the session still works, so remove this phone first.
@@ -260,7 +265,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     // sessions on every phone, which then can't remove themselves. So, while
     // this session still works, stop pushes to all their phones first.
     // (After an account deletion the backend has already removed them.)
-    if (!options?.local) await unregisterDevices({ everywhere: true });
+    if (!options?.local) {
+      // Reported by the app (the server can't see a sign-out); sent while the session still works.
+      track("USER_LOGGED_OUT");
+      await flushAnalytics();
+      await unregisterDevices({ everywhere: true });
+    }
+    resetAnalytics();
     await supabase.auth.signOut(options?.local ? { scope: "local" } : undefined);
   }, []);
 
@@ -270,7 +281,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const loading = session === undefined || (!!session && !profile && syncing);
   return (
-    <AuthContext.Provider value={{ session, profile: session ? profile : null, loading, signIn, signInWithGoogle, signInWithApple, verifyEmail, signOut }}>
+    <AuthContext.Provider value={{ session, profile: session ? profile : null, loading, signIn, signInWithGoogle, signInWithApple, verifyEmail, signOut, replaceProfile: setProfile }}>
       {children}
     </AuthContext.Provider>
   );

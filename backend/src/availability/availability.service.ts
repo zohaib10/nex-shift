@@ -1,3 +1,4 @@
+import { randomUUID } from 'crypto';
 import {
   BadRequestException,
   ConflictException,
@@ -6,6 +7,7 @@ import {
 } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
+import { TransactionsService } from '../transactions/transactions.service';
 import { AddUnavailableDateDto } from './dto/add-unavailable-date.dto';
 import { SetWeeklyAvailabilityDto } from './dto/set-weekly-availability.dto';
 import { MAX_DATE_DAYS_AHEAD } from './limits';
@@ -28,7 +30,10 @@ function earliestDate(): string {
 /** When people can work: weekly hours and one-off dates they can't. */
 @Injectable()
 export class AvailabilityService {
-  constructor(private prisma: PrismaService) {}
+  constructor(
+    private prisma: PrismaService,
+    private events: TransactionsService,
+  ) {}
 
   /** The caller's own availability, with upcoming unavailable dates. */
   async getMine(userId: string) {
@@ -67,6 +72,14 @@ export class AvailabilityService {
         where: { id: userId },
         data: { availabilitySetAt: new Date() },
       }),
+      this.events.outbox({
+        action: 'AVAILABILITY_UPDATED',
+        userId,
+        entityType: 'AVAILABILITY',
+        entityId: userId,
+        newState: { windows: dto.windows.map((w) => ({ ...w })) },
+        metadata: { windowCount: dto.windows.length },
+      }),
     ]);
     return this.getMine(userId);
   }
@@ -85,10 +98,22 @@ export class AvailabilityService {
       );
     }
     try {
-      return await this.prisma.unavailableDate.create({
-        data: { userId, date: dto.date, note: dto.note?.trim() || null },
-        select: DATE_SELECT,
-      });
+      const id = randomUUID();
+      const [created] = await this.prisma.$transaction([
+        this.prisma.unavailableDate.create({
+          data: { id, userId, date: dto.date, note: dto.note?.trim() || null },
+          select: DATE_SELECT,
+        }),
+        // The note is free text: only whether there is one.
+        this.events.outbox({
+          action: 'UNAVAILABLE_DATE_ADDED',
+          userId,
+          entityType: 'UNAVAILABLE_DATE',
+          entityId: id,
+          newState: { date: dto.date, hasNote: !!dto.note?.trim() },
+        }),
+      ]);
+      return created;
     } catch (e) {
       if (
         e instanceof Prisma.PrismaClientKnownRequestError &&
@@ -101,10 +126,19 @@ export class AvailabilityService {
   }
 
   async removeDate(userId: string, id: string) {
-    const { count } = await this.prisma.unavailableDate.deleteMany({
-      where: { id, userId },
+    // Interactive, so nothing is recorded when there was nothing to remove.
+    await this.prisma.$transaction(async (tx) => {
+      const { count } = await tx.unavailableDate.deleteMany({
+        where: { id, userId },
+      });
+      if (!count) throw new NotFoundException('Date not found');
+      await this.events.recordWithinTransaction(tx, {
+        action: 'UNAVAILABLE_DATE_REMOVED',
+        userId,
+        entityType: 'UNAVAILABLE_DATE',
+        entityId: id,
+      });
     });
-    if (!count) throw new NotFoundException('Date not found');
     return { success: true };
   }
 

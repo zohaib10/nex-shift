@@ -10,6 +10,7 @@ import { tokenSignedIn } from '../test-utils/tokens';
 const FRESH = tokenSignedIn(60);
 import type { OrgAccessService } from './org-access.service';
 import { OrgOwnershipService } from './org-ownership.service';
+import { fakeTransactions } from '../test-utils/transactions';
 
 interface Options {
   actorRole?: string;
@@ -44,13 +45,16 @@ function setup({
     },
     user: { findUnique: jest.fn().mockResolvedValue(targetUser) },
   };
-  db.$transaction.mockImplementation((fn: (tx: typeof db) => unknown) =>
-    fn(db),
+  // Both forms: a callback (interactive) or an array of queries (batch).
+  db.$transaction.mockImplementation(
+    (arg: ((tx: typeof db) => unknown) | Promise<unknown>[]) =>
+      Array.isArray(arg) ? Promise.all(arg) : arg(db),
   );
   const access = { getOrgRole: jest.fn().mockResolvedValue(actorRole) };
   const service = new OrgOwnershipService(
     db as unknown as PrismaService,
     access as unknown as OrgAccessService,
+    fakeTransactions(),
   );
   return { service, db };
 }

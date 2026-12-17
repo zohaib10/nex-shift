@@ -8,8 +8,19 @@ const api = axios.create({
   },
 });
 
-// Attach the Supabase access token. getSession() refreshes it if it's expired.
+/** A new id per request; the backend puts it on every log line the request writes and returns it as X-Request-Id. */
+const requestId = (): string | undefined =>
+  typeof crypto !== "undefined" && typeof crypto.randomUUID === "function" ? crypto.randomUUID() : undefined;
+
+// Attach the Supabase access token (getSession() refreshes it if it's
+// expired), and say what's calling, for the backend's logs: the web app, its
+// version (next.config.ts), and the request's id. crypto.randomUUID needs a
+// secure context (https or localhost); elsewhere the backend makes the id.
 api.interceptors.request.use(async (config) => {
+  config.headers["X-Client"] = "web";
+  if (process.env.NEXT_PUBLIC_APP_VERSION) config.headers["X-Client-Version"] = process.env.NEXT_PUBLIC_APP_VERSION;
+  const id = requestId();
+  if (id) config.headers["X-Request-Id"] = id;
   const { data } = await supabase.auth.getSession();
   const token = data.session?.access_token;
   if (token) config.headers.Authorization = `Bearer ${token}`;

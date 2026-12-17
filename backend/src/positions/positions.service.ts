@@ -3,18 +3,23 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
+import { randomUUID } from 'crypto';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { defaultPositions, nextColor } from './default-positions';
 import { CreatePositionDto } from './dto/create-position.dto';
 import { UpdatePositionDto } from './dto/update-position.dto';
+import { TransactionsService } from '../transactions/transactions.service';
 
 const SELECT = { id: true, name: true, color: true } as const;
 
 /** The jobs people can be scheduled as (RN, CNA, Front desk…), per organization. */
 @Injectable()
 export class PositionsService {
-  constructor(private prisma: PrismaService) {}
+  constructor(
+    private prisma: PrismaService,
+    private events: TransactionsService,
+  ) {}
 
   list(orgId: string) {
     return this.prisma.position.findMany({
@@ -30,12 +35,24 @@ export class PositionsService {
       select: { color: true },
     });
     const color = nextColor(existing.map((p) => p.color));
-    return this.unique(() =>
-      this.prisma.position.create({
-        data: { orgId, name: dto.name.trim(), color },
-        select: SELECT,
-      }),
-    );
+    const id = randomUUID();
+    const name = dto.name.trim();
+    return this.unique(async () => {
+      const [created] = await this.prisma.$transaction([
+        this.prisma.position.create({
+          data: { id, orgId, name, color },
+          select: SELECT,
+        }),
+        this.events.outbox({
+          action: 'POSITION_CREATED',
+          organizationId: orgId,
+          entityType: 'POSITION',
+          entityId: id,
+          newState: { name, color },
+        }),
+      ]);
+      return created;
+    });
   }
 
   /** Defaults for the org's type that it doesn't have yet, for one-click adding. */
@@ -57,20 +74,41 @@ export class PositionsService {
   }
 
   async update(orgId: string, positionId: string, dto: UpdatePositionDto) {
-    await this.find(orgId, positionId);
-    return this.unique(() =>
-      this.prisma.position.update({
-        where: { id: positionId },
-        data: { name: dto.name.trim() },
-        select: SELECT,
-      }),
-    );
+    const before = await this.find(orgId, positionId);
+    const name = dto.name.trim();
+    return this.unique(async () => {
+      const [updated] = await this.prisma.$transaction([
+        this.prisma.position.update({
+          where: { id: positionId },
+          data: { name },
+          select: SELECT,
+        }),
+        this.events.outbox({
+          action: 'POSITION_UPDATED',
+          organizationId: orgId,
+          entityType: 'POSITION',
+          entityId: positionId,
+          previousState: { name: before.name },
+          newState: { name },
+        }),
+      ]);
+      return updated;
+    });
   }
 
   /** Shifts that used it keep their times and lose the position. */
   async remove(orgId: string, positionId: string) {
-    await this.find(orgId, positionId);
-    await this.prisma.position.delete({ where: { id: positionId } });
+    const before = await this.find(orgId, positionId);
+    await this.prisma.$transaction([
+      this.prisma.position.delete({ where: { id: positionId } }),
+      this.events.outbox({
+        action: 'POSITION_DELETED',
+        organizationId: orgId,
+        entityType: 'POSITION',
+        entityId: positionId,
+        previousState: { name: before.name, color: before.color },
+      }),
+    ]);
     return { success: true };
   }
 

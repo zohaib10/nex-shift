@@ -53,7 +53,7 @@ export function OrganizationSettingsView() {
 
       <SectionTitle title="General" />
       <MenuCard>
-        <MenuRow icon="briefcase" label="Organization information" hint="Name, your role and locations" onPress={() => setSheet({ kind: "info", org })} />
+        <MenuRow icon="briefcase" label="Organization information" hint="Name, industry, phone and website" onPress={() => setSheet({ kind: "info", org })} />
         {canCreateOrg(orgs) && <MenuRow icon="plus-circle" label="Add an organization" hint="Set up another organization" onPress={() => router.push("/onboarding")} />}
       </MenuCard>
 

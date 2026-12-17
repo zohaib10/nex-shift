@@ -10,6 +10,8 @@ import {
   normalizeOrgRole,
 } from '../organizations/roles';
 import { UpdateMemberDto } from './dto/update-member.dto';
+import { TransactionsService } from '../transactions/transactions.service';
+import { toJson } from '../transactions/transaction-event';
 
 /** The Team page: everyone in an organization and their access. */
 @Injectable()
@@ -17,6 +19,7 @@ export class MembersService {
   constructor(
     private prisma: PrismaService,
     private access: OrgAccessService,
+    private events: TransactionsService,
   ) {}
 
   async listMembers(orgId: string) {
@@ -137,6 +140,31 @@ export class MembersService {
           data: { role: dto.role },
         });
       }
+      await this.events.recordWithinTransaction(tx, {
+        action: 'MEMBER_UPDATED',
+        userId: actorId,
+        targetUserId: targetId,
+        organizationId: orgId,
+        role: actorRole,
+        entityType: 'MEMBER',
+        entityId: targetId,
+        previousState: { role: targetRole },
+        newState: toJson({
+          role: dto.role ?? targetRole,
+          locations: dto.locations?.map((l) => ({
+            locationId: l.locationId,
+            role: l.role,
+          })),
+          positionIds,
+        }),
+        metadata: {
+          changedFields: [
+            ...(changingRole ? ['role'] : []),
+            ...(dto.locations ? ['locations'] : []),
+            ...(positionIds ? ['positions'] : []),
+          ],
+        },
+      });
       if (dto.locations) {
         const keep = dto.locations.map((l) => l.locationId);
         await tx.locationMember.deleteMany({
@@ -185,6 +213,16 @@ export class MembersService {
         where: { userId: targetId, location: { orgId } },
       }),
       this.prisma.orgMember.delete({ where: { id: target.id } }),
+      this.events.outbox({
+        action: 'MEMBER_REMOVED',
+        userId: actorId,
+        targetUserId: targetId,
+        organizationId: orgId,
+        role: actorRole,
+        entityType: 'MEMBER',
+        entityId: targetId,
+        previousState: { role: targetRole },
+      }),
     ]);
     return { success: true };
   }

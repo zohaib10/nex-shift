@@ -27,6 +27,7 @@ import {
   anonymizedEmail,
   deletedSupabaseId,
 } from './anonymize';
+import { TransactionsService } from '../transactions/transactions.service';
 
 /** Finished deletions; 'pending' means data is gone but an external step will be retried. */
 export type DeletionStatus = 'completed' | 'pending';
@@ -66,6 +67,7 @@ export class AccountDeletionService
     private supabase: SupabaseService,
     private apple: AppleService,
     private notifications: ShiftNotificationsService,
+    private events: TransactionsService,
   ) {}
 
   onApplicationBootstrap() {
@@ -185,9 +187,16 @@ export class AccountDeletionService
       take: 50,
     });
     for (const u of pending) {
-      await this.finish(u.id, u.supabaseId, randomUUID()).catch((e: Error) =>
-        this.logger.error(`account: resume failed user=${u.id}: ${e.message}`),
-      );
+      await this.finish(u.id, u.supabaseId, randomUUID()).catch((e: Error) => {
+        this.logger.error(`account: resume failed user=${u.id}: ${e.message}`);
+        this.events.record({
+          action: 'BACKGROUND_JOB_FAILED',
+          status: 'FAILURE',
+          userId: u.id,
+          errorCode: e.name.slice(0, 80),
+          metadata: { job: 'account_deletion_sweep' },
+        });
+      });
     }
   }
 
@@ -315,6 +324,22 @@ export class AccountDeletionService
         await tx.passwordResetToken.deleteMany({ where: { userId } });
         // No more notifications to this person's phones.
         await tx.pushDevice.deleteMany({ where: { userId } });
+        // Their app activity (what they viewed, when they opened the app)
+        // goes with them. Business and auth events stay, by id only, like
+        // the shifts and requests above (see transactions/ for retention).
+        await tx.transactionEvent.deleteMany({
+          where: { userId, category: 'ACTIVITY' },
+        });
+        await this.events.recordWithinTransaction(tx, {
+          action: 'ACCOUNT_DELETED',
+          userId,
+          entityType: 'USER',
+          entityId: userId,
+          metadata: {
+            shiftsOpened: openedShiftIds.length,
+            reportedBy: 'SERVER',
+          },
+        });
         // The invites they accepted keep their history, not their address.
         await tx.memberRequest.updateMany({
           where: { acceptedByUserId: userId },

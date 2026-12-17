@@ -15,6 +15,7 @@ import { GoogleButton } from "./GoogleButton";
 import { OrDivider } from "./OrDivider";
 import { PasswordField } from "./PasswordField";
 import { PasswordStrength } from "./PasswordStrength";
+import { formatPhoneInput, isValidPhone, toE164 } from "../utils/phone";
 
 const EMPTY: SignupPayload = { firstName: "", lastName: "", email: "", phoneNumber: "", password: "" };
 type Errors = Partial<Record<keyof SignupPayload, string>>;
@@ -25,7 +26,8 @@ function validate(v: SignupPayload): Errors {
   if (!v.firstName.trim()) e.firstName = "Please enter your first name";
   if (!v.lastName.trim()) e.lastName = "Please enter your last name";
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v.email.trim())) e.email = "Please enter a valid email";
-  if (v.phoneNumber.replace(/\D/g, "").length < 10) e.phoneNumber = "Please enter a valid phone number";
+  if (!v.phoneNumber.trim()) e.phoneNumber = "Please enter your phone number";
+  else if (!isValidPhone(v.phoneNumber)) e.phoneNumber = "Please enter a valid US phone number";
   if (v.password.length < 8) e.password = "Password must be at least 8 characters";
   return e;
 }
@@ -53,7 +55,7 @@ export function SignupScreen() {
     const found = validate(values);
     setErrors(found);
     if (Object.keys(found).length || signup.isPending) return;
-    const payload = { ...values, firstName: values.firstName.trim(), lastName: values.lastName.trim(), email: values.email.trim() };
+    const payload = { ...values, firstName: values.firstName.trim(), lastName: values.lastName.trim(), email: values.email.trim(), phoneNumber: toE164(values.phoneNumber) };
     signup.mutate(payload, {
       onSuccess: (res) =>
         // If the code email didn't go out, the next screen asks for a fresh one.
@@ -104,7 +106,7 @@ export function SignupScreen() {
         />
       </Field>
       <Field label="Phone number" error={errors.phoneNumber}>
-        <TextField value={values.phoneNumber} onChangeText={set("phoneNumber")} placeholder="+1 (555) 000-0000" keyboardType="phone-pad" autoComplete="tel" textContentType="telephoneNumber" />
+        <TextField value={values.phoneNumber} onChangeText={(v) => set("phoneNumber")(formatPhoneInput(v))} placeholder="(555) 000-0000" keyboardType="phone-pad" autoComplete="tel-national" textContentType="telephoneNumber" />
       </Field>
       <Field label="Password" error={errors.password}>
         <PasswordField value={values.password} onChangeText={set("password")} placeholder="Min. 8 characters" autoComplete="new-password" textContentType="newPassword" returnKeyType="go" onSubmitEditing={submit} />

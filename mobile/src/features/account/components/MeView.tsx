@@ -12,6 +12,7 @@ import { Segmented } from "@/components/ui/Segmented";
 import { SectionTitle } from "@/components/ui/States";
 import { Text } from "@/components/ui/Text";
 import { useTheme, type ThemeMode } from "@/theme/ThemeContext";
+import { track } from "@/lib/analytics";
 import { ManagementMenu } from "./ManagementMenu";
 import { OrgSwitcherCard } from "./OrgSwitcherCard";
 import { ProfileAvatar } from "./ProfileAvatar";
@@ -51,7 +52,10 @@ export function MeView() {
         <Segmented<ThemeMode>
           options={[{ value: "dark", label: "Dark" }, { value: "light", label: "Light" }, { value: "system", label: "System" }]}
           value={mode}
-          onChange={setMode}
+          onChange={(m) => {
+            setMode(m);
+            track("THEME_CHANGED", { metadata: { theme: m } });
+          }}
         />
       </View>
 

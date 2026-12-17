@@ -2,6 +2,7 @@ import { Injectable, Logger, type OnModuleDestroy } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { PrismaService } from '../prisma/prisma.service';
 import type { PushCategory } from '../auth/preferences';
+import { TransactionsService } from '../transactions/transactions.service';
 import {
   ExpoPushClient,
   RECEIPTS_BATCH,
@@ -46,6 +47,7 @@ export class PushService implements OnModuleDestroy {
   constructor(
     config: ConfigService,
     private prisma: PrismaService,
+    private events: TransactionsService,
   ) {
     this.client = new ExpoPushClient(config.get<string>('EXPO_ACCESS_TOKEN'));
     this.logOnly = config.get<string>('PUSH_TRANSPORT') === 'log';
@@ -61,6 +63,7 @@ export class PushService implements OnModuleDestroy {
     message: PushMessage,
   ): Promise<void> {
     if (!userIds.length) return;
+    const started = Date.now();
     try {
       const devices = await this.prisma.pushDevice.findMany({
         where: {
@@ -120,10 +123,31 @@ export class PushService implements OnModuleDestroy {
         `push: sent category=${category} devices=${sent}/${messages.length} url=${message.url}`,
       );
       if (receiptTokens.size) this.checkReceiptsLater(receiptTokens);
+      // Expo accepted them; whether each phone shows it comes later (receipts).
+      this.events.record({
+        action: 'PUSH_NOTIFICATION_SENT',
+        organizationId: message.orgId,
+        durationMs: Date.now() - started,
+        metadata: {
+          category,
+          recipientCount: new Set(devices.map((d) => d.userId)).size,
+          deviceCount: messages.length,
+          acceptedCount: sent,
+          delivery: 'ACCEPTED_BY_EXPO',
+        },
+      });
     } catch (e) {
       this.logger.error(
         `push: failed category=${category}: ${(e as Error).message}`,
       );
+      this.events.record({
+        action: 'PUSH_NOTIFICATION_FAILED',
+        status: 'FAILURE',
+        organizationId: message.orgId,
+        durationMs: Date.now() - started,
+        errorCode: (e as Error).name.slice(0, 80),
+        metadata: { category, recipientCount: new Set(userIds).size },
+      });
     }
   }
 
@@ -193,6 +217,12 @@ export class PushService implements OnModuleDestroy {
       await this.forget(dead, 'receipt');
     } catch (e) {
       this.logger.warn(`push: receipts check failed: ${(e as Error).message}`);
+      this.events.record({
+        action: 'BACKGROUND_JOB_FAILED',
+        status: 'FAILURE',
+        errorCode: (e as Error).name.slice(0, 80),
+        metadata: { job: 'push_receipts' },
+      });
     }
   }
 

@@ -18,6 +18,8 @@ import { OrgOwnershipService } from '../../src/organizations/org-ownership.servi
 import { AuthGuard } from '../../src/auth/auth.guard';
 import { AuthService } from '../../src/auth/auth.service';
 import { assertDisposable } from './database';
+import type { KafkaService } from '../../src/kafka/kafka.service';
+import { TransactionsService } from '../../src/transactions/transactions.service';
 
 /** One Prisma client for the whole run, on the disposable database only. */
 let prisma: PrismaService | null = null;
@@ -72,9 +74,17 @@ export function makeServices() {
         messages.map((_, i) => ({ status: 'ok' as const, id: `ticket-${i}` })),
       ),
     );
+  // The real event recording on the real database (outbox rows), with Kafka off.
+  // Explicitly off, whatever .env says: no broker in tests (transactions.int-spec stubs one).
+  const kafka = {
+    isEnabled: () => false,
+    topic: 'nexshift.events',
+  } as unknown as KafkaService;
+  const events = new TransactionsService(db, kafka);
   const push = new PushService(
     { get: () => undefined } as unknown as ConfigService,
     db,
+    events,
   );
   const notifications = new ShiftNotificationsService(
     db,
@@ -87,9 +97,10 @@ export function makeServices() {
     supabase as unknown as SupabaseService,
     apple,
     notifications,
+    events,
   );
   const access = new OrgAccessService(db);
-  const ownership = new OrgOwnershipService(db, access);
+  const ownership = new OrgOwnershipService(db, access, events);
   const guard = new AuthGuard(
     new Reflector(),
     supabase as unknown as SupabaseService,
@@ -99,11 +110,13 @@ export function makeServices() {
     db,
     supabase as unknown as SupabaseService,
     email as unknown as EmailService,
+    events,
   );
   const openedSpy = jest.spyOn(notifications, 'openedByAccountDeletion');
 
   return {
     db,
+    events,
     supabase,
     getUser,
     updateUserById,

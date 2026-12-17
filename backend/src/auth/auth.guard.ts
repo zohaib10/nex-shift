@@ -15,6 +15,7 @@ import {
   IS_PUBLIC_KEY,
 } from './auth.decorators';
 import type { AuthedRequest } from './authed-request';
+import { currentRequest } from '../common/request-context';
 
 /**
  * Global guard: every route requires `Authorization: Bearer <supabase access token>`
@@ -74,6 +75,9 @@ export class AuthGuard implements CanActivate {
       throw new UnauthorizedException('Account not found');
     }
     req.user = user;
+    // So events recorded during this request know who did it (see transactions/).
+    const ctx = currentRequest();
+    if (ctx) ctx.userId = user.id;
 
     if (
       !user.emailVerified &&

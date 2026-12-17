@@ -10,6 +10,7 @@ import { useRouter } from "next/navigation";
 import type { SignupPayload } from "../types";
 import { useSignup } from "../hooks/useSignup";
 import { signInWithGoogle } from "../utils/google";
+import { formatPhoneInput, isValidPhone, toE164 } from "../utils/phone";
 import { IconField, iconInputClass } from "./IconField";
 import { ShowPasswordButton } from "./ShowPasswordButton";
 import { PasswordStrength } from "./PasswordStrength";
@@ -27,6 +28,10 @@ export function SignupForm() {
   const [googleError, setGoogleError] = React.useState<string | null>(null);
   const { register, handleSubmit, control, getValues, setValue, formState: { errors } } = useForm<SignupPayload>({ mode: "onSubmit" });
   const passwordValue = useWatch({ control, name: "password", defaultValue: "" });
+  const phoneField = register("phoneNumber", {
+    required: "Please enter your phone number",
+    validate: (v) => isValidPhone(v) || "Please enter a valid US phone number",
+  });
   const { mutate: signup, isPending } = useSignup();
 
   // Arriving from an invite: fill in the email it was sent to, unless they've started typing.
@@ -39,7 +44,7 @@ export function SignupForm() {
   // If that email didn't go out, send=1 makes the verify page request a fresh one.
   function onSubmit(data: SignupPayload) {
     setApiError(null);
-    signup(data, {
+    signup({ ...data, phoneNumber: toE164(data.phoneNumber) }, {
       onSuccess: (response) =>
         router.push(`/verify-email?email=${encodeURIComponent(response.email)}${response.verificationEmailSent === false ? "&send=1" : ""}`),
       onError: (err) => {
@@ -98,11 +103,15 @@ export function SignupForm() {
         <IconField label="Phone number" icon={Phone} error={errors.phoneNumber?.message}>
           <input
             type="tel"
-            placeholder="+1 (555) 000-0000"
-            {...register("phoneNumber", {
-              required: "Please enter a valid phone number",
-              validate: (v) => v.replace(/\D/g, "").length >= 10 || "Please enter a valid phone number",
-            })}
+            inputMode="tel"
+            autoComplete="tel-national"
+            placeholder="(555) 000-0000"
+            {...phoneField}
+            // Formats as they type or paste: (555) 123-4567.
+            onChange={(e) => {
+              e.target.value = formatPhoneInput(e.target.value);
+              return phoneField.onChange(e);
+            }}
             className={iconInputClass(!!errors.phoneNumber)}
           />
         </IconField>

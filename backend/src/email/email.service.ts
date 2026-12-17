@@ -3,6 +3,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import * as nodemailer from 'nodemailer';
 import { maskEmail } from '../common/mask';
+import { TransactionsService } from '../transactions/transactions.service';
 
 /** What a template in email/templates/ returns. */
 export interface EmailContent {
@@ -44,7 +45,10 @@ export class EmailService {
   private readonly from: string;
   readonly testMode: boolean;
 
-  constructor(config: ConfigService) {
+  constructor(
+    config: ConfigService,
+    private events: TransactionsService,
+  ) {
     const isProduction = config.get('NODE_ENV') === 'production';
     this.testMode = config.get('EMAIL_TEST_MODE') === 'true';
     if (this.testMode && isProduction) {
@@ -113,10 +117,26 @@ export class EmailService {
       this.logger.log(
         `email sent to=${to} subject="${message.subject}" via=${this.transport}${id ? ` id=${id}` : ''} ms=${Date.now() - started}`,
       );
+      // The provider accepted it; delivery to the inbox isn't known here.
+      this.events.record({
+        action: 'EMAIL_SENT',
+        durationMs: Date.now() - started,
+        metadata: {
+          provider: this.transport,
+          delivery: 'ACCEPTED_BY_PROVIDER',
+        },
+      });
     } catch (e) {
       this.logger.error(
         `email failed to=${to} subject="${message.subject}" via=${this.transport} ms=${Date.now() - started}: ${(e as Error).message}`,
       );
+      this.events.record({
+        action: 'EMAIL_SEND_FAILED',
+        status: 'FAILURE',
+        durationMs: Date.now() - started,
+        errorCode: (e as Error).name.slice(0, 80),
+        metadata: { provider: this.transport },
+      });
       throw e;
     }
   }
