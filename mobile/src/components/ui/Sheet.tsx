@@ -33,7 +33,7 @@ export function Sheet({
               <Feather name="x" size={15} color={c.tx2} />
             </Pressable>
           </View>
-          <ScrollView contentContainerStyle={{ padding: 18, gap: 16 }} keyboardShouldPersistTaps="handled">
+          <ScrollView contentContainerStyle={{ padding: 18, gap: 16 }} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
             {children}
           </ScrollView>
           {footer && <View style={{ padding: 16, borderTopWidth: 1, borderTopColor: c.brd }}>{footer}</View>}

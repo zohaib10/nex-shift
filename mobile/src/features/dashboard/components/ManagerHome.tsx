@@ -43,7 +43,7 @@ export function ManagerHome() {
 
   return (
     <Screen onRefresh={() => qc.invalidateQueries()}>
-      <Greeting firstName={profile?.firstName} details={`${date} · ${locName}`} />
+      <Greeting firstName={profile?.firstName} date={date} organization={locName} />
       {activeOrg.role !== "owner" && <AvailabilityNudge />}
       <SwapRequestsPrompt orgId={orgId} />
 

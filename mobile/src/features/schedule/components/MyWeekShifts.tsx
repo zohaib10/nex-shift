@@ -10,9 +10,11 @@ import { addDays, browserTimeZone, dateKeyIn, dayLabel, locationTimeZone, startO
 import { PeriodNav } from "./PeriodNav";
 import { ShiftCard } from "./ShiftCard";
 import { myShiftActions } from "./myShiftActions";
+import { useColors } from "@/theme/useColors";
 
 /** Your shifts that haven't ended, a week at a time from this week on. Mirrors web's MyShifts. */
 export function MyWeekShifts({ orgId, locations, locationId }: { orgId: string; locations: OrgLocation[]; locationId: string | null }) {
+  const c = useColors();
   const selected = locations.find((l) => l.id === locationId);
   const tz = selected ? locationTimeZone(selected) : browserTimeZone();
   const now = useNow();
@@ -39,21 +41,31 @@ export function MyWeekShifts({ orgId, locations, locationId }: { orgId: string; 
       {isLoading ? (
         <Loading />
       ) : shifts.length === 0 ? (
-        <EmptyState icon="calendar" title={monday === thisWeek ? "No more shifts this week" : "No shifts this week"} hint="Finished shifts are under History." />
+        <EmptyState
+          icon="calendar"
+          title={monday === thisWeek ? "No more shifts this week" : "No shifts this week"}
+          hint={monday === thisWeek ? "Finished shifts are under History. Use › to look at next week." : "Nothing scheduled for you this week yet."}
+        />
       ) : (
         days.map((day) => {
           const onDay = shifts.filter((s) => dateKeyIn(s.startsAt, tzOf(s.locationId)) === day);
           if (onDay.length === 0) return null;
+          const isToday = day === today;
           return (
-            <View key={day} style={{ gap: 8 }}>
-              <Text variant="eyebrow" color={day === today ? "acc" : "tx3"}>{day === today ? "Today · " : ""}{dayLabel(day)}</Text>
+            <View key={day} style={{ gap: 8, marginTop: 4 }}>
+              {/* The day is said once, here; the cards don't repeat it. */}
+              <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }} accessibilityRole="header">
+                {isToday && <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: c.acc }} />}
+                <Text variant="small" weight="600" color={isToday ? "acc" : "tx2"}>{isToday ? "Today · " : ""}{dayLabel(day)}</Text>
+              </View>
               {onDay.map((s) => (
                 <ShiftCard
                   key={s.id}
                   shift={s}
                   tz={tzOf(s.locationId)}
-                  locationName={locations.length > 1 ? nameOf(s.locationId) : undefined}
+                  locationName={nameOf(s.locationId)}
                   now={now}
+                  showDate={false}
                   actions={myShiftActions(orgId, s, tzOf(s.locationId), now)}
                 />
               ))}

@@ -12,18 +12,26 @@ const api = axios.create({
 const requestId = (): string | undefined =>
   typeof crypto !== "undefined" && typeof crypto.randomUUID === "function" ? crypto.randomUUID() : undefined;
 
-// Attach the Supabase access token (getSession() refreshes it if it's
-// expired), and say what's calling, for the backend's logs: the web app, its
-// version (next.config.ts), and the request's id. crypto.randomUUID needs a
-// secure context (https or localhost); elsewhere the backend makes the id.
-api.interceptors.request.use(async (config) => {
-  config.headers["X-Client"] = "web";
-  if (process.env.NEXT_PUBLIC_APP_VERSION) config.headers["X-Client-Version"] = process.env.NEXT_PUBLIC_APP_VERSION;
+/**
+ * The headers every API call sends: the Supabase access token (getSession()
+ * refreshes it if it's expired), and what's calling, for the backend's logs:
+ * the web app, its version (next.config.ts), and the request's id.
+ * crypto.randomUUID needs a secure context (https or localhost); elsewhere
+ * the backend makes the id. Also used by streaming calls made with fetch.
+ */
+export async function apiHeaders(): Promise<Record<string, string>> {
+  const headers: Record<string, string> = { "X-Client": "web" };
+  if (process.env.NEXT_PUBLIC_APP_VERSION) headers["X-Client-Version"] = process.env.NEXT_PUBLIC_APP_VERSION;
   const id = requestId();
-  if (id) config.headers["X-Request-Id"] = id;
+  if (id) headers["X-Request-Id"] = id;
   const { data } = await supabase.auth.getSession();
   const token = data.session?.access_token;
-  if (token) config.headers.Authorization = `Bearer ${token}`;
+  if (token) headers.Authorization = `Bearer ${token}`;
+  return headers;
+}
+
+api.interceptors.request.use(async (config) => {
+  for (const [k, v] of Object.entries(await apiHeaders())) config.headers[k] = v;
   return config;
 });
 

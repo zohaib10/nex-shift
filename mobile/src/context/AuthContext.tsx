@@ -1,4 +1,5 @@
 import * as React from "react";
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import type { Session } from "@supabase/supabase-js";
 import { useQueryClient } from "@tanstack/react-query";
 import type { AxiosError } from "axios";
@@ -8,6 +9,7 @@ import { GoogleSignInError, signInWithGoogle as googleFlow } from "@/features/au
 import { supabase } from "@/lib/supabase";
 import { setPushUser, stopPushOnThisPhone, unregisterDevices } from "@/features/notifications/utils/push";
 import { flushAnalytics, resetAnalytics, track } from "@/lib/analytics";
+import { DISMISSED_TIPS_KEY } from "@/features/assistant/hooks/useDismissedTips";
 
 export interface Profile {
   id: string;
@@ -191,6 +193,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       if (!next) {
         setProfile(null);
         qc.clear();
+        // Nia's dismissed suggestions were this person's.
+        void AsyncStorage.removeItem(DISMISSED_TIPS_KEY);
         // Every way of signing out ends here, including a session that expired
         // or was ended elsewhere: nothing more should reach this phone.
         void stopPushOnThisPhone();

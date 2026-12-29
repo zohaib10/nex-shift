@@ -64,7 +64,7 @@ export function RequestCard({
           {r.decisionNote ? `: “${r.decisionNote}”` : ""}
         </Text>
       )}
-      {actions && <View style={{ borderTopWidth: 1, borderTopColor: c.brd, paddingTop: 10 }}>{actions}</View>}
+      {actions && <View style={{ borderTopWidth: 1, borderTopColor: c.divider, paddingTop: 10 }}>{actions}</View>}
     </Card>
   );
 }

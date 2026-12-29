@@ -1,5 +1,5 @@
 import * as React from "react";
-import { AppState, Linking, Switch } from "react-native";
+import { AppState, Linking } from "react-native";
 import { Feather } from "@expo/vector-icons";
 import { useOrg } from "@/context/OrgContext";
 import { dashboardKind } from "@/lib/roles";
@@ -11,6 +11,7 @@ import { MenuRow } from "@/components/ui/MenuRow";
 import { Screen } from "@/components/ui/Screen";
 import { ErrorText, SectionTitle } from "@/components/ui/States";
 import { Text } from "@/components/ui/Text";
+import { Toggle } from "@/components/ui/Toggle";
 import { useColors } from "@/theme/useColors";
 import { useMutedPushCategories } from "../hooks/useNotificationSettings";
 import { askPushPermission, pushPermission, registerThisDevice, type PushPermission } from "../utils/push";
@@ -56,11 +57,10 @@ export function NotificationSettings() {
       label={PUSH_CATEGORY_INFO[cat].label}
       hint={PUSH_CATEGORY_INFO[cat].hint}
       right={
-        <Switch
+        <Toggle
           value={ready && !isMuted(cat)}
           onValueChange={(on) => setMuted(cat, !on)}
           disabled={!ready}
-          trackColor={{ true: c.acc, false: c.brd2 }}
           accessibilityLabel={PUSH_CATEGORY_INFO[cat].label}
         />
       }

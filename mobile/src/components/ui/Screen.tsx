@@ -19,8 +19,10 @@ export function Screen({ children, onRefresh, contentContainerStyle, ...rest }: 
     <ScrollView
       {...rest}
       style={{ flex: 1, backgroundColor: c.bg }}
-      contentContainerStyle={[{ padding: 16, paddingBottom: 32, gap: 14 }, contentContainerStyle]}
+      contentContainerStyle={[{ padding: 16, paddingBottom: 32, gap: 12 }, contentContainerStyle]}
       keyboardShouldPersistTaps="handled"
+      showsVerticalScrollIndicator={false}
+      showsHorizontalScrollIndicator={false}
       refreshControl={refresh ? <RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={c.acc} /> : undefined}
     >
       {children}

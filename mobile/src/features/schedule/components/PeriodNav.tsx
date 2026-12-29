@@ -3,7 +3,7 @@ import { Feather } from "@expo/vector-icons";
 import { Text } from "@/components/ui/Text";
 import { useColors } from "@/theme/useColors";
 
-/** Previous / next arrows around the period's label, and a jump back to the current one. */
+/** ‹ Dec 14 – 20 ›, then a jump back to the current period on the right. Disabled arrows are dimmed and say so to screen readers. */
 export function PeriodNav({
   label,
   onPrev,
@@ -26,20 +26,23 @@ export function PeriodNav({
     <Pressable
       onPress={onPress}
       disabled={disabled}
+      accessibilityRole="button"
       accessibilityLabel={`${dir === "left" ? "Previous" : "Next"} ${unit}`}
+      accessibilityState={{ disabled }}
       hitSlop={6}
-      style={{ width: 34, height: 34, borderRadius: 9, borderWidth: 1, borderColor: c.brd2, backgroundColor: c.surf, alignItems: "center", justifyContent: "center", opacity: disabled ? 0.4 : 1 }}
+      style={({ pressed }) => ({ width: 36, height: 36, borderRadius: 10, backgroundColor: pressed ? c.brd : c.surf2, alignItems: "center", justifyContent: "center", opacity: disabled ? 0.35 : 1 })}
     >
-      <Feather name={`chevron-${dir}`} size={16} color={c.tx2} />
+      <Feather name={`chevron-${dir}`} size={18} color={disabled ? c.tx4 : c.tx} />
     </Pressable>
   );
   return (
-    <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+    <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
       {arrow("left", onPrev, prevDisabled)}
+      <Text variant="heading" style={{ textAlign: "center", minWidth: 120, flexShrink: 1 }} numberOfLines={1}>{label}</Text>
       {arrow("right", onNext)}
-      <Text variant="heading" style={{ flex: 1, marginLeft: 4 }} numberOfLines={1}>{label}</Text>
-      <Pressable onPress={onToday} style={{ height: 34, paddingHorizontal: 12, borderRadius: 9, borderWidth: 1, borderColor: c.brd2, backgroundColor: c.surf, justifyContent: "center" }}>
-        <Text variant="small" color="tx2" weight="500">{todayLabel}</Text>
+      <View style={{ flex: 1 }} />
+      <Pressable onPress={onToday} accessibilityRole="button" hitSlop={6} style={({ pressed }) => ({ height: 36, paddingHorizontal: 10, borderRadius: 10, justifyContent: "center", opacity: pressed ? 0.6 : 1 })}>
+        <Text variant="small" color="acc" weight="600">{todayLabel}</Text>
       </Pressable>
     </View>
   );

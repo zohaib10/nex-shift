@@ -16,14 +16,17 @@ export function toneColors(tone: Tone, c: Colors): { fg: string; bg: string } {
   }
 }
 
-/** A small rounded status label. */
+/**
+ * A small status label in sentence case. `dot` adds a coloured dot, so the
+ * status reads by more than the colour of the text.
+ */
 export function Badge({ label, tone = "neutral", dot = false }: { label: string; tone?: Tone; dot?: boolean }) {
   const c = useColors();
   const { fg, bg } = toneColors(tone, c);
   return (
-    <View style={{ flexDirection: "row", alignItems: "center", gap: 5, backgroundColor: bg, borderRadius: 99, paddingHorizontal: 8, paddingVertical: 3, alignSelf: "flex-start" }}>
+    <View style={{ flexDirection: "row", alignItems: "center", gap: 5, backgroundColor: bg, borderRadius: 6, paddingHorizontal: 7, paddingVertical: 2, alignSelf: "flex-start" }}>
       {dot && <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: fg }} />}
-      <Text variant="eyebrow" style={{ color: fg, fontSize: 10, letterSpacing: 0.5 }}>{label}</Text>
+      <Text variant="caption" weight="600" style={{ color: fg, fontSize: 11.5 }}>{label}</Text>
     </View>
   );
 }

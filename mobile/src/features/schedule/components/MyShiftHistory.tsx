@@ -50,7 +50,7 @@ export function MyShiftHistory({ orgId, locations, locationId }: { orgId: string
           {past.map((s, i) => {
             const z = tzOf(s.locationId);
             return (
-              <View key={s.id} style={{ padding: 13, gap: 5, borderTopWidth: i ? 1 : 0, borderTopColor: c.brd }}>
+              <View key={s.id} style={{ padding: 13, gap: 5, borderTopWidth: i ? 1 : 0, borderTopColor: c.divider }}>
                 <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
                   <Text weight="600">{dayLabel(dateKeyIn(s.startsAt, z))} · {timeRange(s.startsAt, s.endsAt, z)}</Text>
                   <ShiftStateBadge state={shiftState(s, now)} />

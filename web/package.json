@@ -1,8 +1,12 @@
 {
   "name": "web",
   "version": "0.1.0",
+  "engines": {
+    "node": "^22.24.0"
+  },
   "private": true,
   "scripts": {
+    "nia:assets": "node ../scripts/sync-nia-assets.mjs",
     "dev": "next dev",
     "build": "next build",
     "start": "next start",

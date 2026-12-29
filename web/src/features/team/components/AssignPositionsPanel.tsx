@@ -99,6 +99,7 @@ export function AssignPositionsPanel({
                 positions={positions}
                 selected={picked[m.userId] ?? []}
                 onToggle={(id) => toggle(m.userId, id)}
+                createIn={orgId}
               />
             </div>
           );

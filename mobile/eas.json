@@ -10,7 +10,11 @@
       "environment": "development",
       "ios": {
         "simulator": false
-      }
+      },
+      "android": {
+        "buildType": "apk"
+      },
+      "node": "22.24.0"
     },
     "preview": {
       "distribution": "internal",
@@ -20,12 +24,14 @@
       "env": {
         "EXPO_PUBLIC_API_URL": "https://REPLACE-with-your-deployed-api",
         "EXPO_PUBLIC_WEB_URL": "https://REPLACE-with-your-deployed-web-app"
-      }
+      },
+      "node": "22.24.0"
     },
     "production": {
       "autoIncrement": true,
       "distribution": "store",
-      "environment": "production"
+      "environment": "production",
+      "node": "22.24.0"
     }
   },
   "submit": {

@@ -21,6 +21,7 @@ import { PushModule } from './push/push.module';
 import { RequestLoggerMiddleware } from './common/request-logger.middleware';
 import { KafkaModule } from './kafka/kafka.module';
 import { TransactionsModule } from './transactions/transactions.module';
+import { AiModule } from './ai/ai.module';
 
 @Module({
   imports: [
@@ -41,6 +42,7 @@ import { TransactionsModule } from './transactions/transactions.module';
     AppleModule,
     AccountsModule,
     PushModule,
+    AiModule,
     // Event tracking (Kafka; off unless KAFKA_ENABLED=true)
     KafkaModule,
     TransactionsModule,

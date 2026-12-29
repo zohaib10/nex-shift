@@ -2,6 +2,7 @@ import { Stack } from "expo-router";
 import { OrgProvider } from "@/context/OrgContext";
 import { PushNotifications } from "@/features/notifications/components/PushNotifications";
 import { ActivityTracker } from "@/features/analytics/components/ActivityTracker";
+import { Assistant } from "@/features/assistant/components/Assistant";
 import { useColors } from "@/theme/useColors";
 import { fontFor } from "@/theme/fonts";
 
@@ -9,7 +10,8 @@ import { fontFor } from "@/theme/fonts";
  * Signed in: the tabs, plus full-screen pages above them, opened from Me:
  * setting up an organization, its settings, locations and team (members,
  * invitations, positions), and the person's own settings. Each has a back
- * button. Push notifications register and open their screens from here.
+ * button. Push notifications register and open their screens from here, and
+ * the assistant's robot stays docked above them all.
  */
 export default function AppLayout() {
   const c = useColors();
@@ -40,6 +42,8 @@ export default function AppLayout() {
         <Stack.Screen name="settings/account" options={{ title: "Account and security" }} />
         <Stack.Screen name="settings/notifications" options={{ title: "Notifications" }} />
       </Stack>
+      {/* Above every tab and page: the docked robot and its chat. */}
+      <Assistant />
     </OrgProvider>
   );
 }

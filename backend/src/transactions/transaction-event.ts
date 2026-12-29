@@ -94,6 +94,12 @@ export const SYSTEM_ACTIONS = [
   'PUSH_NOTIFICATION_SENT',
   'PUSH_NOTIFICATION_FAILED',
   'BACKGROUND_JOB_FAILED',
+  // The AI assistant: one per chat and per proposed change decided. Counts,
+  // durations, model and tool names only; never message text. The changes
+  // themselves are the usual business events, marked source AI.
+  'AI_CHAT_COMPLETED',
+  'AI_CHAT_FAILED',
+  'AI_ACTION_COMPLETED',
 ] as const;
 
 export type TransactionAction =

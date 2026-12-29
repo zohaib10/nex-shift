@@ -58,3 +58,27 @@ export function describeShiftTime(startsAt: Date, endsAt: Date, tz: string) {
     time: `${time.format(startsAt)} – ${time.format(endsAt)}${overnight ? ' (next day)' : ''}`,
   };
 }
+
+function offsetMs(date: Date, tz: string): number {
+  const p = partsIn(date, tz);
+  const asUtc = Date.UTC(+p.y, +p.m - 1, +p.d, p.h, p.min);
+  return asUtc - Math.floor(date.getTime() / 60000) * 60000;
+}
+
+/**
+ * The instant a local day and minute after midnight (1440 = the next
+ * midnight) happen in `tz`. Mirrors the web's zonedToUtc.
+ */
+export function zonedToUtc(day: string, minute: number, tz: string): Date {
+  const [y, m, d] = day.split('-').map(Number);
+  const guess = Date.UTC(y, m - 1, d, 0, minute);
+  // Two passes settle the offset when the guess lands on the other side of a DST change.
+  let t = guess - offsetMs(new Date(guess), tz);
+  t = guess - offsetMs(new Date(t), tz);
+  return new Date(t);
+}
+
+/** The Monday on or before `day`. */
+export function startOfWeek(day: string): string {
+  return addDays(day, -weekdayOf(day));
+}
