@@ -7,5 +7,7 @@ import { InvitesService } from './invites.service';
   imports: [OrganizationsModule],
   controllers: [InvitesController],
   providers: [InvitesService],
+  // The AI assistant sends invites through it.
+  exports: [InvitesService],
 })
 export class InvitesModule {}

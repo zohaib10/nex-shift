@@ -1,5 +1,7 @@
-import { View, type ColorValue } from "react-native";
-import { Tabs } from "expo-router";
+import { Pressable, View, type ColorValue } from "react-native";
+import { router, Tabs } from "expo-router";
+import { NexShiftLogo } from "@/components/NexShiftLogo";
+import { ProfileAvatar } from "@/features/account/components/ProfileAvatar";
 import { Feather } from "@expo/vector-icons";
 import { useOrg } from "@/context/OrgContext";
 import { useShiftRequests } from "@/features/requests/hooks/useShiftRequests";
@@ -11,11 +13,21 @@ import { fontFor } from "@/theme/fonts";
 
 
 type IconName = React.ComponentProps<typeof Feather>["name"];
+/** A tab's icon; the selected one sits on a tinted pill, so it reads by more than colour. */
 const icon = (name: IconName) =>
-  function TabIcon({ color, size }: { color: ColorValue; size: number }) {
-    // The tab bar passes our tint colours (strings); other ColorValue forms never reach here.
-    return <Feather name={name} size={size - 3} color={typeof color === "string" ? color : undefined} />;
+  function TabIcon({ color, focused }: { color: ColorValue; focused: boolean }) {
+    return <TabGlyph name={name} focused={focused} color={typeof color === "string" ? color : undefined} />;
   };
+
+function TabGlyph({ name, focused, color }: { name: IconName; focused: boolean; color?: string }) {
+  const c = useColors();
+  return (
+    <View style={{ width: 48, height: 28, borderRadius: 14, alignItems: "center", justifyContent: "center", backgroundColor: focused ? c.accBg : "transparent" }}>
+      {/* The tab bar passes our tint colours (strings); other ColorValue forms never reach here. */}
+      <Feather name={name} size={20} color={color} />
+    </View>
+  );
+}
 
 /** Home, Schedule, Requests, Availability, Me. The header's right side switches location for managers. */
 export default function AppTabs() {
@@ -33,11 +45,13 @@ export default function AppTabs() {
     <Tabs
       screenOptions={{
         tabBarActiveTintColor: c.acc,
-        tabBarInactiveTintColor: c.tx3,
-        tabBarStyle: { backgroundColor: c.surf, borderTopColor: c.brd },
+        tabBarInactiveTintColor: c.tx2,
+        tabBarStyle: { backgroundColor: c.surf, borderTopColor: c.brd, borderTopWidth: 1 },
+        tabBarItemStyle: { paddingTop: 4 },
         headerStyle: { backgroundColor: c.surf },
         headerShadowVisible: false,
-        headerTitleStyle: { color: c.tx, fontFamily: fontFor("600") },
+        headerTitleAlign: "left",
+        headerTitleStyle: { color: c.tx, fontFamily: fontFor("600"), fontSize: 17 },
         tabBarLabelStyle: { fontFamily: fontFor("500"), fontSize: 11 },
         // Location, for people at several. The theme is chosen under Me.
         headerRight: () => (
@@ -47,7 +61,23 @@ export default function AppTabs() {
         ),
       }}
     >
-      <Tabs.Screen name="index" options={{ title: "Home", tabBarIcon: icon("home") }} />
+      {/* Home's header is the brand and your initials (a way to Me), with the location switcher for managers. */}
+      <Tabs.Screen
+        name="index"
+        options={{
+          title: "Home",
+          tabBarIcon: icon("home"),
+          headerTitle: () => <NexShiftLogo size="sm" />,
+          headerRight: () => (
+            <View style={{ marginRight: 14, flexDirection: "row", alignItems: "center", gap: 10 }}>
+              <LocationSwitcher />
+              <Pressable onPress={() => router.navigate("/me")} accessibilityRole="button" accessibilityLabel="Your account" hitSlop={8}>
+                <ProfileAvatar size={32} />
+              </Pressable>
+            </View>
+          ),
+        }}
+      />
       <Tabs.Screen name="schedule" options={{ title: "Schedule", tabBarIcon: icon("calendar") }} />
       <Tabs.Screen
         name="requests"

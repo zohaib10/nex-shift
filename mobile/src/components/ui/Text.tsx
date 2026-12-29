@@ -4,15 +4,17 @@ import type { Colors } from "@/theme/colors";
 import { fontFor } from "@/theme/fonts";
 
 const VARIANTS = {
-  /** Screen greeting. */
-  display: { fontSize: 26, fontWeight: "700", letterSpacing: -0.6 },
+  /** Page heading, the greeting. */
+  display: { fontSize: 24, fontWeight: "700", letterSpacing: -0.5 },
+  /** Section heading. */
   title: { fontSize: 18, fontWeight: "600", letterSpacing: -0.3 },
-  heading: { fontSize: 15, fontWeight: "600", letterSpacing: -0.2 },
+  /** Card heading. */
+  heading: { fontSize: 16, fontWeight: "600", letterSpacing: -0.2 },
   body: { fontSize: 15 },
   small: { fontSize: 13 },
   caption: { fontSize: 12 },
-  /** Small caps label over a section. */
-  eyebrow: { fontSize: 11, fontWeight: "600", letterSpacing: 0.8, textTransform: "uppercase" },
+  /** A short label over a group (a date, a count). Sentence case, not capitals. */
+  eyebrow: { fontSize: 12, fontWeight: "600", letterSpacing: 0 },
 } satisfies Record<string, TextStyle>;
 
 export type TextVariant = keyof typeof VARIANTS;

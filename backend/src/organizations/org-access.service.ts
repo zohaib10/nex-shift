@@ -4,7 +4,12 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
-import { isOrgAdmin, normalizeOrgRole, type OrgRole } from './roles';
+import {
+  isOrgAdmin,
+  normalizeLocationRole,
+  normalizeOrgRole,
+  type OrgRole,
+} from './roles';
 
 /**
  * Who can do what inside an organization. Every org-scoped endpoint goes
@@ -85,5 +90,45 @@ export class OrgAccessService {
         'Staff and managers can’t create organizations',
       );
     }
+  }
+
+  /**
+   * Anyone who works at the location (its staff and managers) and the org's
+   * admins. 404 otherwise, like getOrgRole. `locationRole` is null for admins,
+   * who act as a manager everywhere without a location row.
+   */
+  async assertCanAccessLocation(
+    orgId: string,
+    locationId: string,
+    userId: string,
+  ) {
+    const [orgRole, location] = await Promise.all([
+      this.getOrgRole(orgId, userId),
+      this.prisma.location.findFirst({
+        where: { id: locationId, orgId },
+        select: {
+          id: true,
+          name: true,
+          timezone: true,
+          members: { where: { userId }, select: { role: true }, take: 1 },
+        },
+      }),
+    ]);
+    if (!location) throw new NotFoundException('Location not found');
+    const membership = location.members[0];
+    if (!isOrgAdmin(orgRole) && !membership) {
+      throw new NotFoundException('Location not found');
+    }
+    return {
+      location: {
+        id: location.id,
+        name: location.name,
+        timezone: location.timezone,
+      },
+      orgRole,
+      locationRole: isOrgAdmin(orgRole)
+        ? null
+        : normalizeLocationRole(membership.role),
+    };
   }
 }

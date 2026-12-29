@@ -20,6 +20,8 @@ model User {
   hiddenDashboardCards String[]  @default([])
   // Push notification categories they've turned off (see src/auth/preferences.ts)
   mutedPushCategories  String[]  @default([])
+  // How they told Nia they'll use NexShift (manage | join | explore, src/auth/preferences.ts); null = not asked yet
+  niaOnboarding        String?
   // When they first saved availability. Null = never set: treated as available any time.
   availabilitySetAt    DateTime?
   // Account deletion (src/accounts/). deletedAt: deletion started; personal
@@ -45,6 +47,8 @@ model User {
   unavailableDates  UnavailableDate[]
   appleCredential   AppleCredential?
   pushDevices       PushDevice[]
+  aiConversations   AiConversation[]
+  aiActions         AiAction[]
 
   @@map("users")
 }
@@ -113,12 +117,14 @@ model Organization {
   maxLocations Int      @default(1) @map("max_locations")
   createdAt    DateTime @default(now()) @map("created_at")
 
-  locations      Location[]
-  members        OrgMember[]
-  memberRequests MemberRequest[]
-  positions      Position[]
-  shifts         Shift[]
-  shiftRequests  ShiftRequest[]
+  locations       Location[]
+  members         OrgMember[]
+  memberRequests  MemberRequest[]
+  positions       Position[]
+  shifts          Shift[]
+  shiftRequests   ShiftRequest[]
+  aiConversations AiConversation[]
+  aiActions       AiAction[]
 
   @@map("organizations")
 }
@@ -137,11 +143,13 @@ model Location {
   timezone  String?
   createdAt DateTime     @default(now()) @map("created_at")
 
-  members       LocationMember[]
-  requests      MemberRequest[]
-  shifts        Shift[]
-  hours         LocationHours[]
-  shiftRequests ShiftRequest[]
+  members         LocationMember[]
+  requests        MemberRequest[]
+  shifts          Shift[]
+  hours           LocationHours[]
+  shiftRequests   ShiftRequest[]
+  aiConversations AiConversation[]
+  aiActions       AiAction[]
 
   @@map("locations")
 }
@@ -443,4 +451,97 @@ model TransactionEvent {
   @@index([organizationId, occurredAt])
   @@index([action, occurredAt])
   @@map("transactions")
+}
+
+enum AiMessageRole {
+  user
+  assistant
+}
+
+// AI assistant chats (src/ai/). A conversation's scope (organization, location)
+// never changes. Deleted with the account (src/accounts/).
+model AiConversation {
+  id             String   @id @default(uuid())
+  userId         String   @map("user_id")
+  organizationId String?  @map("org_id")
+  locationId     String?  @map("location_id")
+  // The first question, shortened, for the conversation list.
+  title          String?  @db.VarChar(80)
+  createdAt      DateTime @default(now()) @map("created_at")
+  updatedAt      DateTime @updatedAt @map("updated_at")
+
+  user         User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  organization Organization? @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  location     Location?     @relation(fields: [locationId], references: [id], onDelete: Cascade)
+  messages     AiMessage[]
+  actions      AiAction[]
+
+  @@index([userId, updatedAt])
+  @@index([organizationId])
+  @@index([locationId])
+  @@map("ai_conversations")
+}
+
+model AiMessage {
+  id             String        @id @default(uuid())
+  conversationId String        @map("conversation_id")
+  // Insertion order, the one order history is read in (created_at can tie).
+  seq            BigInt        @default(autoincrement())
+  role           AiMessageRole
+  // The access the person had when the message was written (src/ai/ai-access.ts).
+  // History written with more access than they have now isn't sent to the model.
+  accessRole     String        @default("owner") @map("access_role")
+  // In an organization-wide chat, the locations (and role at each) it was
+  // written with, as "<locationId>:<manager|staff>"; hidden once any is lost.
+  accessScope    String[]      @default([]) @map("access_scope")
+  content        String        @db.Text
+  // Assistant messages: model, steps, tool names, token counts. Never reasoning or tool payloads.
+  metadata       Json?
+  // The change this message proposes or reports, if any.
+  actionId       String?       @map("action_id")
+  createdAt      DateTime      @default(now()) @map("created_at")
+
+  conversation AiConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  action       AiAction?      @relation(fields: [actionId], references: [id], onDelete: SetNull)
+
+  @@index([conversationId, seq])
+  @@index([actionId])
+  @@map("ai_messages")
+}
+
+// A change the assistant proposed (src/ai/actions/). Runs only when the person
+// confirms it, once: pending -> executing -> succeeded | failed, or
+// pending -> cancelled | expired. `args` are the exact, already-resolved
+// arguments it will run with (ids, times), never free-form model output.
+model AiAction {
+  id             String    @id @default(uuid())
+  conversationId String    @map("conversation_id")
+  userId         String    @map("user_id")
+  organizationId String?   @map("org_id")
+  locationId     String?   @map("location_id")
+  kind           String
+  args           Json
+  // What will change, in words, shown beside Confirm / Cancel.
+  summary        String    @db.Text
+  status         String    @default("pending")
+  // Ids and counts of what changed; resultMessage says it in words.
+  result         Json?
+  resultMessage  String?   @map("result_message") @db.Text
+  errorCode      String?   @map("error_code")
+  expiresAt      DateTime  @map("expires_at")
+  createdAt      DateTime  @default(now()) @map("created_at")
+  decidedAt      DateTime? @map("decided_at")
+  completedAt    DateTime? @map("completed_at")
+
+  conversation AiConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  user         User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  organization Organization?  @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  location     Location?      @relation(fields: [locationId], references: [id], onDelete: Cascade)
+  messages     AiMessage[]
+
+  @@index([conversationId, status])
+  @@index([userId])
+  @@index([organizationId])
+  @@index([locationId])
+  @@map("ai_actions")
 }

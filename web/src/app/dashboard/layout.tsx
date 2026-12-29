@@ -8,6 +8,7 @@ import { SidebarProvider } from "@/context/SidebarContext";
 import { hasSession } from "@/lib/session";
 import { AppSidebar } from "@/features/dashboard/components/sidebar/AppSidebar";
 import { PageViewTracker } from "@/features/analytics/components/PageViewTracker";
+import { Assistant } from "@/features/assistant/components/Assistant";
 
 export default function DashboardLayout({ children }: { children: React.ReactNode }) {
   const router = useRouter();
@@ -32,6 +33,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
         <main className="flex-1 flex flex-col overflow-hidden min-w-0">
           {children}
         </main>
+        <Assistant />
       </div>
       </SidebarProvider>
     </OrgProvider>

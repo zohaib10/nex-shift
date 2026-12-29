@@ -10,3 +10,10 @@ export const PUSH_CATEGORY_INFO: Record<PushCategory, { label: string; hint: str
   requests: { label: "Requests and swaps", hint: "Request updates, approvals and shift swap activity" },
   manager: { label: "Manager alerts", hint: "New requests, declined shifts and shifts needing cover", managersOnly: true },
 };
+
+/**
+ * What a new person told Nia they'll use NexShift for (users.niaOnboarding).
+ * Copied from web/src/lib/preferences.ts.
+ */
+export const NIA_ONBOARDING = ["manage", "join", "explore"] as const;
+export type NiaOnboarding = (typeof NIA_ONBOARDING)[number];

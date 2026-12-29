@@ -12,6 +12,7 @@ import { ShiftRequestsService } from './shift-requests.service';
   imports: [OrganizationsModule, AvailabilityModule, PushModule],
   controllers: [ShiftsController, ShiftRequestsController],
   providers: [ShiftsService, ShiftNotificationsService, ShiftRequestsService],
-  exports: [ShiftNotificationsService],
+  // The AI assistant reads schedules and requests through these.
+  exports: [ShiftNotificationsService, ShiftsService, ShiftRequestsService],
 })
 export class ShiftsModule {}

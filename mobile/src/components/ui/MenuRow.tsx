@@ -37,9 +37,15 @@ export function MenuRow({
       accessibilityRole={onPress ? "button" : undefined}
       accessibilityState={onPress ? { disabled: !pressable } : undefined}
       accessibilityLabel={hint ? `${label}. ${hint}` : label}
-      style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 14, paddingVertical: 14, minHeight: 52, opacity: disabled ? 0.55 : 1, backgroundColor: pressed ? c.surf2 : "transparent" })}
+      style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 14, paddingVertical: 11, minHeight: 56, opacity: disabled ? 0.55 : 1, backgroundColor: pressed ? c.surf2 : "transparent" })}
     >
-      {leading ?? (icon && <Feather name={icon} size={18} color={danger ? c.red : c.acc} />)}
+      {leading ? (
+        <View style={{ width: 32, height: 32, borderRadius: 8, backgroundColor: c.surf2, alignItems: "center", justifyContent: "center" }}>{leading}</View>
+      ) : icon ? (
+        <View style={{ width: 32, height: 32, borderRadius: 8, backgroundColor: danger ? c.redBg : c.accBg, alignItems: "center", justifyContent: "center" }}>
+          <Feather name={icon} size={17} color={danger ? c.red : c.acc} />
+        </View>
+      ) : null}
       <View style={{ flex: 1, gap: 1 }}>
         <Text weight="500" color={danger ? "red" : "tx"}>{label}</Text>
         {hint ? <Text variant="caption" color="tx2">{hint}</Text> : null}

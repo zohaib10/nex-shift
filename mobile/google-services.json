@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "560162344638",
+    "project_id": "nexshift-39ad8",
+    "storage_bucket": "nexshift-39ad8.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:560162344638:android:deeac574f783012e07d8ef",
+        "android_client_info": {
+          "package_name": "com.nexshift.app"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBg2Lw45-BYK1I3M0-E4axMmO-1bKSqRNo"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

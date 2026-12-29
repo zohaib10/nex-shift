@@ -7,5 +7,7 @@ import { PositionsService } from './positions.service';
   imports: [OrganizationsModule],
   controllers: [PositionsController],
   providers: [PositionsService],
+  // The AI assistant lists positions through it.
+  exports: [PositionsService],
 })
 export class PositionsModule {}

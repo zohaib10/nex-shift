@@ -196,6 +196,7 @@ function toOutboxRow(e: TransactionEvent) {
 
 function sourceOf(ctx: RequestContext | undefined): TransactionSource {
   if (!ctx) return 'SYSTEM';
+  if (ctx.via === 'ai') return 'AI';
   if (ctx.client === 'web' || ctx.client === 'browser') return 'WEB';
   if (['ios', 'android', 'mobile'].includes(ctx.client)) return 'MOBILE';
   return 'SYSTEM';

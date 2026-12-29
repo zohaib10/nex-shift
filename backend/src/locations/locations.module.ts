@@ -7,5 +7,7 @@ import { LocationsService } from './locations.service';
   imports: [OrganizationsModule],
   controllers: [LocationsController],
   providers: [LocationsService],
+  // The AI assistant adds locations and sets opening hours through it.
+  exports: [LocationsService],
 })
 export class LocationsModule {}

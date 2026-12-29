@@ -43,7 +43,8 @@ type Db = Prisma.TransactionClient | PrismaService;
  * 1. Checks: typed DELETE, signed in within ten minutes, owns no
  *    organization, and (with Apple linked) a revocable Apple token on file.
  * 2. One database transaction, holding a lock on the user row: anonymize
- *    the user, drop memberships, positions, availability and auth codes,
+ *    the user, drop memberships, positions, availability, auth codes and
+ *    AI conversations,
  *    unassign their upcoming shifts and cancel open requests. From here the
  *    account is refused on every route (AuthGuard checks deletedAt), on every
  *    device, even with a token that hasn't expired.
@@ -324,6 +325,10 @@ export class AccountDeletionService
         await tx.passwordResetToken.deleteMany({ where: { userId } });
         // No more notifications to this person's phones.
         await tx.pushDevice.deleteMany({ where: { userId } });
+        // Their AI conversations and messages (messages cascade). A chat
+        // still answering waits on this row lock and then saves nothing
+        // (AiConversationService.saveExchange).
+        await tx.aiConversation.deleteMany({ where: { userId } });
         // Their app activity (what they viewed, when they opened the app)
         // goes with them. Business and auth events stay, by id only, like
         // the shifts and requests above (see transactions/ for retention).

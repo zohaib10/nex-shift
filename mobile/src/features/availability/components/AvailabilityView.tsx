@@ -11,7 +11,8 @@ export function AvailabilityView() {
   const { data, isLoading, error } = useMyAvailability();
   const qc = useQueryClient();
   return (
-    <Screen onRefresh={() => qc.invalidateQueries({ queryKey: ["availability"] })}>
+    // The day-off note is near the bottom: scroll it above the keyboard.
+    <Screen automaticallyAdjustKeyboardInsets keyboardDismissMode="interactive" onRefresh={() => qc.invalidateQueries({ queryKey: ["availability"] })}>
       {isLoading ? (
         <Loading />
       ) : error || !data ? (

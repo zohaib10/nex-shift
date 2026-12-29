@@ -11,7 +11,7 @@ export function MenuCard({ children }: { children: React.ReactNode }) {
   return (
     <Card padded={false}>
       {rows.map((row, i) => (
-        <View key={i} style={i ? { borderTopWidth: 1, borderTopColor: c.brd } : undefined}>
+        <View key={i} style={i ? { borderTopWidth: 1, borderTopColor: c.divider } : undefined}>
           {row}
         </View>
       ))}

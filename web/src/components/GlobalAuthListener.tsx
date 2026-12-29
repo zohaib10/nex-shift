@@ -2,12 +2,16 @@
 
 import { useEffect } from "react";
 import { useRouter, usePathname } from "next/navigation";
+import { useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/lib/supabase";
 import { hasSession, postLoginPath, syncProfile } from "@/lib/session";
+import { AI_KEY } from "@/features/assistant/hooks/useAssistantQueries";
+import { DISMISSED_TIPS_KEY } from "@/features/assistant/hooks/useDismissedTips";
 
 export function GlobalAuthListener() {
   const router = useRouter();
   const pathname = usePathname();
+  const qc = useQueryClient();
 
   useEffect(() => {
     // If we're already on the callback page, let the callback page handle it directly
@@ -30,13 +34,16 @@ export function GlobalAuthListener() {
       }
       if (event === "SIGNED_OUT") {
         localStorage.removeItem("rosta_session");
+        // The assistant's conversations and tips belong to the person who left.
+        qc.removeQueries({ queryKey: [AI_KEY] });
+        localStorage.removeItem(DISMISSED_TIPS_KEY);
       }
     });
 
     return () => {
       authListener?.subscription.unsubscribe();
     };
-  }, [router, pathname]);
+  }, [router, pathname, qc]);
 
   return null;
 }

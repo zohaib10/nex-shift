@@ -23,6 +23,7 @@ export function LocationHoursSheet({ visible, onClose, orgId, location }: { visi
   const [week, setWeek] = React.useState<DraftWeek>(location.hours?.length ? toDraft(location.hours) : DEFAULT_WEEK);
   const errors = week.map(dayError);
   const invalid = errors.some(Boolean);
+  const [expanded, setExpanded] = React.useState<number | null>(null);
 
   function close() {
     if (save.isPending) return;
@@ -56,6 +57,8 @@ export function LocationHoursSheet({ visible, onClose, orgId, location }: { visi
             ranges={week[d]}
             error={errors[d]}
             first={d === 0}
+            expanded={expanded === d}
+            onToggleExpanded={(open) => setExpanded((open ?? expanded !== d) ? d : null)}
             onChange={(ranges) => setWeek((prev) => prev.map((r, i) => (i === d ? ranges : r)))}
           />
         ))}

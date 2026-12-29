@@ -7,5 +7,7 @@ import { MembersService } from './members.service';
   imports: [OrganizationsModule],
   controllers: [MembersController],
   providers: [MembersService],
+  // The AI assistant lists members through it.
+  exports: [MembersService],
 })
 export class MembersModule {}

@@ -97,7 +97,8 @@ export function EditMemberPanel({
           <div className="text-[0.75rem] text-tx2">{member?.email}</div>
         </div>
 
-        <PositionPicker positions={positions} selected={positionIds} onToggle={togglePosition} />
+        {/* Only owners and admins reach this panel (the People tab), and they can add positions. */}
+        <PositionPicker positions={positions} selected={positionIds} onToggle={togglePosition} createIn={orgId} />
 
         {isOwner && <p className={noteClass}>This is the organization&apos;s owner. Their access can&apos;t be changed.</p>}
         {!isOwner && !canEditAccess && <p className={noteClass}>Only the owner can change an admin&apos;s access.</p>}

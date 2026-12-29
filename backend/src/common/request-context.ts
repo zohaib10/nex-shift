@@ -24,6 +24,11 @@ export interface RequestContext {
    * header). Unset on public routes and before the first sync.
    */
   userId?: string;
+  /**
+   * Set while the AI assistant runs a change the person confirmed, so the
+   * business events it causes are marked source AI. Never from a header.
+   */
+  via?: 'ai';
 }
 
 export type Client = 'web' | 'ios' | 'android' | 'mobile' | 'browser' | 'other';

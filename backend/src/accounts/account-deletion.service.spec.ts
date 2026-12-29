@@ -28,6 +28,7 @@ function makeUser(over: Partial<User> = {}): User {
     phoneNumber: '555',
     emailVerified: true,
     phoneVerified: false,
+    niaOnboarding: null,
     hiddenDashboardCards: [],
     mutedPushCategories: [],
     availabilitySetAt: null,
@@ -80,6 +81,7 @@ function setup(o: Options = {}) {
     emailVerificationCode: { deleteMany: deleteMany() },
     passwordResetToken: { deleteMany: deleteMany() },
     pushDevice: { deleteMany: deleteMany() },
+    aiConversation: { deleteMany: deleteMany() },
     transactionEvent: { deleteMany: deleteMany() },
     shift: {
       findMany: jest
@@ -179,6 +181,7 @@ describe('AccountDeletionService', () => {
           db.unavailableDate,
           db.emailVerificationCode,
           db.passwordResetToken,
+          db.aiConversation,
         ]) {
           expect(model.deleteMany).toHaveBeenCalledWith({
             where: { userId: 'u1' },

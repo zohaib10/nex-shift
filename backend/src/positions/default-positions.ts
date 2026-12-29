@@ -50,6 +50,9 @@ const DEFAULTS: Record<string, string[]> = {
 
 const FALLBACK = ['RN', 'Medical Assistant', 'Front Desk'];
 
+/** The industries onboarding offers (web OrgDetailsStep), "Other Healthcare" last. */
+export const ORG_TYPES = [...Object.keys(DEFAULTS), 'Other Healthcare'];
+
 export function defaultPositions(orgType: string): string[] {
   return DEFAULTS[orgType] ?? FALLBACK;
 }

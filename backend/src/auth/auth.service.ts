@@ -131,6 +131,7 @@ export class AuthService {
       createdAt: user.createdAt,
       hiddenDashboardCards: user.hiddenDashboardCards,
       mutedPushCategories: user.mutedPushCategories,
+      niaOnboarding: user.niaOnboarding,
     };
   }
 
@@ -190,6 +191,9 @@ export class AuthService {
       ...(dto.mutedPushCategories
         ? { mutedPushCategories: [...new Set(dto.mutedPushCategories)] }
         : {}),
+      ...(dto.niaOnboarding !== undefined
+        ? { niaOnboarding: dto.niaOnboarding }
+        : {}),
     };
     const [updated] = await this.prisma.$transaction([
       this.prisma.user.update({ where: { id: user.id }, data }),
@@ -205,6 +209,9 @@ export class AuthService {
             : {}),
           ...(data.mutedPushCategories
             ? { mutedPushCategories: user.mutedPushCategories }
+            : {}),
+          ...(data.niaOnboarding !== undefined
+            ? { niaOnboarding: user.niaOnboarding }
             : {}),
         },
         newState: data,
