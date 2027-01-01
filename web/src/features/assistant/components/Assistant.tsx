@@ -36,7 +36,7 @@ import type { AssistantAction, AssistantScope } from "../types";
  * someone who hasn't joined or created one yet). New people get the welcome
  * first. Hidden when the backend has the assistant turned off. Switching
  * organization or location starts a new conversation; history lists only
- * that scope's. Answers are always read aloud; suggestions never are.
+ * that scope's. Answers are read aloud only in a voice conversation; typed ones and suggestions stay text.
  */
 export function Assistant() {
   const router = useRouter();
@@ -85,10 +85,11 @@ export function Assistant() {
   const onAnswer = useCallback(
     (text: string, action?: AssistantAction) => {
       afterAction(action);
-      // Nia always speaks her answers; in a voice conversation she then listens again.
-      if (!answeredInConversation.current(text)) speech.speak(text);
+      // Spoken questions get spoken answers: only in a voice conversation does
+      // she read the answer aloud (then listen again). Typed ones stay text.
+      answeredInConversation.current(text);
     },
-    [speech, afterAction],
+    [afterAction],
   );
   const chat = useAssistantChat(scope, onAnswer, screenFromPath(pathname));
   // Spoken messages get a spoken-style answer (shorter, no lists).
@@ -150,9 +151,8 @@ export function Assistant() {
       {
         onSuccess: (r) => {
           afterAction(r.action);
-          if (r.message && !conversation.answered(r.message.content)) {
-            speech.speak(r.message.content);
-          }
+          // Read aloud only when confirmed in a voice conversation.
+          if (r.message) conversation.answered(r.message.content);
         },
         onError: () => showFlash("error"),
       },

@@ -16,6 +16,9 @@ interface Speech {
 export function useVoiceConversation(speech: Speech, send: (text: string) => Promise<boolean>) {
   const [active, setActive] = useState(false);
   const live = useRef(false);
+  // One turn at a time: a second listen while one is running, or a second
+  // result while the first is being sent, would send the same words twice.
+  const turn = useRef<"idle" | "listening" | "sending" | "speaking">("idle");
   const api = useRef({ speech, send });
   useEffect(() => {
     api.current = { speech, send };
@@ -23,14 +26,19 @@ export function useVoiceConversation(speech: Speech, send: (text: string) => Pro
 
   const end = useCallback(() => {
     live.current = false;
+    turn.current = "idle";
     setActive(false);
     api.current.speech.stopAll();
   }, []);
 
   const listenTurn = useCallback(() => {
-    if (!live.current) return;
+    if (!live.current || turn.current === "listening" || turn.current === "sending") return;
+    turn.current = "listening";
     api.current.speech.listen(
       (text) => {
+        if (turn.current !== "listening") return;
+        // The answer arrives (and `answered` moves on to speaking) before this resolves.
+        turn.current = "sending";
         void api.current.send(text).then((ok) => {
           if (!ok) end();
         });
@@ -49,6 +57,7 @@ export function useVoiceConversation(speech: Speech, send: (text: string) => Pro
   const answered = useCallback(
     (text: string) => {
       if (!live.current) return false;
+      turn.current = "speaking";
       api.current.speech.speak(text, listenTurn);
       return true;
     },
@@ -58,6 +67,7 @@ export function useVoiceConversation(speech: Speech, send: (text: string) => Pro
   /** Cut Nia off and talk now. */
   const interrupt = useCallback(() => {
     api.current.speech.stopAll();
+    turn.current = "idle";
     listenTurn();
   }, [listenTurn]);
 

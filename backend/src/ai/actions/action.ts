@@ -116,7 +116,7 @@ export function changeTool(
     .map((d) => `${d.name}(${d.usage}): ${d.description}`)
     .join('\n');
   return aiTool(ctx, 'propose_change', {
-    description: `Propose ONE change; nothing happens until the person confirms. Times HH:MM 24h local, days YYYY-MM-DD, people/positions/locations by name, shiftId/requestId from other tools. ? = optional.\n${catalog}`,
+    description: `Propose ONE change; nothing happens until the person confirms. Times HH:MM 24h local, days YYYY-MM-DD (convert what people say; never ask them for a format), people/positions/locations by name, shiftId/requestId from other tools. ? = optional.\n${catalog}`,
     inputSchema: z.object({
       change: z.enum(names),
       details: z.record(z.string(), z.unknown()).default({}),

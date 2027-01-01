@@ -79,6 +79,70 @@ export const weekInput = z
     'The whole week: one entry per time range (a day may have up to 3). Days left out are closed / unavailable.',
   );
 
+type Window = { weekday: number; startMinute: number; endMinute: number };
+
+/**
+ * A change to a weekly schedule (opening hours, availability): some days
+ * (`days` with new ranges, `close` to clear them), the rest kept, or the
+ * whole `week`. So "closed Saturdays" needn't restate the other six days.
+ */
+export const weekChangeInput = (closedWord: string) =>
+  z
+    .object({
+      days: weekInput
+        .optional()
+        .describe(
+          'New ranges for just these days (up to 3 a day); other days stay as they are.',
+        ),
+      close: z
+        .array(weekdayInput)
+        .max(7)
+        .optional()
+        .describe(`Days to mark ${closedWord}; other days stay as they are.`),
+      week: weekInput.optional(),
+    })
+    .refine((i) => !!i.week !== !!(i.days?.length || i.close?.length), {
+      message: 'Give either week, or days and/or close',
+    });
+
+export const WEEK_CHANGE_USAGE = (closedWord: string) =>
+  `days: [{day: Mon..Sun, start, end}] and/or close: [Sat] change only those days, the rest stay; or week: [{day, start, end}] replaces the whole week (left out = ${closedWord})`;
+
+/** The week after the change, sorted; `current` is the saved week. */
+export function applyWeekChange(
+  current: Window[],
+  input: z.infer<ReturnType<typeof weekChangeInput>>,
+): Window[] {
+  let windows: Window[];
+  if (input.week) {
+    windows = toWindows(input.week);
+  } else {
+    const changed = toWindows(input.days ?? []);
+    const closing = new Set(
+      (input.close ?? []).map((d) => WEEKDAY_NAMES.indexOf(d)),
+    );
+    if (changed.some((w) => closing.has(w.weekday))) {
+      throw new BadRequestException(
+        'A day can’t both get new hours and be closed',
+      );
+    }
+    const touched = new Set([...closing, ...changed.map((w) => w.weekday)]);
+    windows = [
+      ...current
+        .filter((w) => !touched.has(w.weekday))
+        .map(({ weekday, startMinute, endMinute }) => ({
+          weekday,
+          startMinute,
+          endMinute,
+        })),
+      ...changed,
+    ];
+  }
+  return windows.sort(
+    (a, b) => a.weekday - b.weekday || a.startMinute - b.startMinute,
+  );
+}
+
 export const organizationActions = [
   defineAction({
     name: 'create_organization',
@@ -171,24 +235,26 @@ export const organizationActions = [
 
   defineAction({
     name: 'set_location_hours',
-    description: "replace this location's weekly opening hours",
-    usage: 'week: [{day: Mon..Sun, start, end}] (days left out = closed)',
+    description:
+      "change this location's weekly opening hours: some days (the rest kept) or the whole week",
+    usage: WEEK_CHANGE_USAGE('closed'),
     available: managesHere,
-    input: z.object({ week: weekInput }),
+    input: weekChangeInput('closed'),
     args: z.object({ locationId: z.string(), windows: windowsArg }),
     async prepare(deps, ctx, input) {
       const { orgId, locationId } = requireLocation(ctx);
       await deps.access.assertCanManageLocation(orgId, locationId, ctx.userId);
-      const windows = toWindows(input.week);
-      const open = weeklyHours(
-        [...windows].sort(
-          (a, b) => a.weekday - b.weekday || a.startMinute - b.startMinute,
-        ),
-      );
+      const current = input.week
+        ? []
+        : await deps.prisma.locationHours.findMany({
+            where: { locationId },
+            select: { weekday: true, startMinute: true, endMinute: true },
+          });
+      const windows = applyWeekChange(current, input);
       return {
         args: { locationId, windows },
         summary: windows.length
-          ? `Set this location's opening hours to: ${open.join('; ')}. Days not listed are closed.`
+          ? `Set this location's opening hours to: ${weeklyHours(windows).join('; ')}. Days not listed are closed.`
           : 'Mark this location closed every day (no opening hours).',
       };
     },
