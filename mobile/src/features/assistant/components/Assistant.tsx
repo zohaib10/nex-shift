@@ -8,6 +8,7 @@ import { useOrg } from "@/context/OrgContext";
 import { track } from "@/lib/analytics";
 import { AssistantChatSheet } from "./AssistantChatSheet";
 import { AssistantGuide } from "./AssistantGuide";
+import { useTabBarHeight } from "@/lib/tab-bar";
 import { AssistantMascot } from "./AssistantMascot";
 import { NiaWelcome } from "./NiaWelcome";
 import { SpeechBubble } from "./SpeechBubble";
@@ -49,11 +50,13 @@ const screenFromPath = (path: string) => {
  * for someone who hasn't joined or created one (they get the welcome
  * first). Out of the way while typing and on the setup form, and not shown
  * at all when the backend has the assistant off. Unmounts on sign out,
- * which stops the microphone and speech. Answers are always read aloud;
- * suggestions never are.
+ * which stops the microphone and speech. Answers are read aloud only in a
+ * voice conversation (spoken questions); typed ones and suggestions stay text.
  */
 export function Assistant() {
   const insets = useSafeAreaInsets();
+  // Measured by the tabs layout; the usual height until then.
+  const tabBar = useTabBarHeight();
   const pathname = usePathname();
   const { activeOrg, activeLocId } = useOrg();
   const status = useAssistantStatus();
@@ -101,10 +104,11 @@ export function Assistant() {
     (text: string, action?: AssistantAction) => {
       setSaid({ text, action });
       afterAction(action);
-      // Nia always speaks her answers; in a voice conversation she then listens again.
-      if (!answeredInConversation.current(text)) void voice.speak(text);
+      // Spoken questions get spoken answers: only in a voice conversation does
+      // she read the answer aloud (then listen again). Typed ones stay text.
+      answeredInConversation.current(text);
     },
-    [voice, afterAction],
+    [afterAction],
   );
   const chat = useAssistantChat(scope, onAnswer, screenFromPath(pathname));
   // Spoken messages get a spoken-style answer (shorter, no lists).
@@ -149,9 +153,8 @@ export function Assistant() {
         onSuccess: (r) => {
           setSaid(r.message ? { text: r.message.content } : null);
           afterAction(r.action);
-          if (r.message && !conversation.answered(r.message.content)) {
-            void voice.speak(r.message.content);
-          }
+          // Read aloud only when confirmed in a voice conversation.
+          if (r.message) conversation.answered(r.message.content);
         },
         onError: () => showFlash("error"),
       },
@@ -219,7 +222,7 @@ export function Assistant() {
         <AssistantMascot
           state={mascotState}
           revealed={revealed}
-          bottom={insets.bottom + TAB_BAR + 16}
+          bottom={(tabBar || insets.bottom + TAB_BAR) + 16}
           onReveal={() => {
             setRevealed(true);
             showFlash("greeting", 1200);

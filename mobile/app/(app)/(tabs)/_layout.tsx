@@ -1,4 +1,4 @@
-import { Pressable, View, type ColorValue } from "react-native";
+import { Pressable, StyleSheet, View, type ColorValue } from "react-native";
 import { router, Tabs } from "expo-router";
 import { NexShiftLogo } from "@/components/NexShiftLogo";
 import { ProfileAvatar } from "@/features/account/components/ProfileAvatar";
@@ -7,6 +7,7 @@ import { useOrg } from "@/context/OrgContext";
 import { useShiftRequests } from "@/features/requests/hooks/useShiftRequests";
 import { useAuth } from "@/context/AuthContext";
 import { managedLocations } from "@/lib/roles";
+import { reportTabBarHeight } from "@/lib/tab-bar";
 import { LocationSwitcher } from "@/features/dashboard/components/LocationSwitcher";
 import { useColors } from "@/theme/useColors";
 import { fontFor } from "@/theme/fonts";
@@ -48,6 +49,10 @@ export default function AppTabs() {
         tabBarInactiveTintColor: c.tx2,
         tabBarStyle: { backgroundColor: c.surf, borderTopColor: c.brd, borderTopWidth: 1 },
         tabBarItemStyle: { paddingTop: 4 },
+        // Transparent, filling the tab bar: reports its real height so Nia docks above it.
+        tabBarBackground: () => (
+          <View style={StyleSheet.absoluteFill} pointerEvents="none" onLayout={(e) => reportTabBarHeight(e.nativeEvent.layout.height)} />
+        ),
         headerStyle: { backgroundColor: c.surf },
         headerShadowVisible: false,
         headerTitleAlign: "left",

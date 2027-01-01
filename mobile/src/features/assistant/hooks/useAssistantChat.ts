@@ -25,6 +25,9 @@ export function useAssistantChat(
   const [pendingUser, setPendingUser] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const abort = useRef<AbortController | null>(null);
+  // `busy` is render state, so two sends in the same tick (a voice result
+  // delivered twice, a double tap) would both see it false: this can't.
+  const sending = useRef(false);
 
   // A new organization or location starts a new conversation: never reuse one across scopes.
   const key = `${scope.orgId ?? ""}:${scope.locationId ?? ""}`;
@@ -48,7 +51,8 @@ export function useAssistantChat(
   const send = useCallback(
     async (text: string, opts: { voice?: boolean } = {}): Promise<boolean> => {
       const message = text.trim();
-      if (!message || busy) return false;
+      if (!message || busy || sending.current) return false;
+      sending.current = true;
       setPendingUser(message);
       setError(null);
       setDraft("");
@@ -108,6 +112,7 @@ export function useAssistantChat(
         return false;
       } finally {
         abort.current = null;
+        sending.current = false;
       }
     },
     [busy, conversationId, key, onAnswer, qc, scope, screen],
