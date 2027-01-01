@@ -330,11 +330,11 @@ export class AiTipsService {
       const gaps = await this.gapsThisWeek(orgId, scopeLocationId);
       if (gaps) {
         out.push({
-          key: `coverage_gaps:${gaps.count}:${gaps.firstDay}`,
+          key: `coverage_gaps:${gaps.count}:${gaps.firstKey}`,
           message:
             gaps.count === 1
-              ? `There’s a coverage gap on ${gaps.firstDay}.`
-              : `There are ${gaps.count} coverage gaps this week, the first on ${gaps.firstDay}.`,
+              ? `There’s a coverage gap ${gaps.firstDay}.`
+              : `There are ${gaps.count} coverage gaps in the next 7 days, the first ${gaps.firstDay}.`,
           prompt: 'Where are the coverage gaps in the next week?',
         });
       }
@@ -484,11 +484,14 @@ export class AiTipsService {
       notBefore: new Date(),
     });
     if (!gaps.length) return null;
-    const firstDay = new Intl.DateTimeFormat('en-US', {
-      timeZone: tz,
-      weekday: 'long',
-    }).format(gaps[0].start);
-    return { count: gaps.length, firstDay };
+    const firstKey = dateKeyIn(gaps[0].start, tz);
+    const firstDay =
+      firstKey === from
+        ? 'today'
+        : firstKey === addDays(from, 1)
+          ? 'tomorrow'
+          : `on ${new Intl.DateTimeFormat('en-US', { timeZone: tz, weekday: 'long' }).format(gaps[0].start)}`;
+    return { count: gaps.length, firstDay, firstKey };
   }
 }
 

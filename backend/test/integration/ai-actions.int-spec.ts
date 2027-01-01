@@ -414,6 +414,104 @@ describe('AI actions on real Postgres', () => {
     expect((await s.tips.tips(newcomer.id, {})).guide).toBeNull();
   });
 
+  it('changes only the named days of the opening hours', async () => {
+    await db.locationHours.deleteMany({ where: { locationId: c.loc1.id } });
+    await db.locationHours.createMany({
+      data: [0, 1, 2, 3, 4, 5].map((weekday) => ({
+        locationId: c.loc1.id,
+        weekday,
+        startMinute: 540,
+        endMinute: 1020,
+      })),
+    });
+    const t = await turn(s, c.manager.id, atLoc1(), {
+      name: 'set_location_hours',
+      input: {
+        close: ['Sat'],
+        days: [{ day: 'Fri', start: '10:00', end: '14:00' }],
+      },
+    });
+    expect(t.saved.action!.summary).not.toMatch(/Sat/);
+    expect(t.saved.action!.summary).toMatch(/Fri 10:00 AM – 2:00 PM/);
+    await s.actions.confirm(c.manager.id, t.saved.action!.id);
+    const rows = await db.locationHours.findMany({
+      where: { locationId: c.loc1.id },
+      orderBy: { weekday: 'asc' },
+    });
+    expect(rows.map((r) => [r.weekday, r.startMinute, r.endMinute])).toEqual([
+      [0, 540, 1020],
+      [1, 540, 1020],
+      [2, 540, 1020],
+      [3, 540, 1020],
+      [4, 600, 840],
+    ]);
+
+    // Closing a day and giving it hours at once is refused.
+    const both = await turn(s, c.manager.id, atLoc1(), {
+      name: 'set_location_hours',
+      input: {
+        close: ['Mon'],
+        days: [{ day: 'Mon', start: '09:00', end: '10:00' }],
+      },
+    });
+    expect(both.saved.action).toBeFalsy();
+  });
+
+  it('changes only the named days of your availability', async () => {
+    await db.availabilityWindow.deleteMany({ where: { userId: c.staff.id } });
+    await db.availabilityWindow.createMany({
+      data: [0, 2].map((weekday) => ({
+        userId: c.staff.id,
+        weekday,
+        startMinute: 480,
+        endMinute: 960,
+      })),
+    });
+    const t = await turn(s, c.staff.id, atLoc1(), {
+      name: 'set_my_availability',
+      input: {
+        close: ['Wed'],
+        days: [{ day: 'Sun', start: '08:00', end: '12:00' }],
+      },
+    });
+    await s.actions.confirm(c.staff.id, t.saved.action!.id);
+    const rows = await db.availabilityWindow.findMany({
+      where: { userId: c.staff.id },
+      orderBy: { weekday: 'asc' },
+    });
+    expect(rows.map((r) => [r.weekday, r.startMinute, r.endMinute])).toEqual([
+      [0, 480, 960],
+      [6, 480, 720],
+    ]);
+  });
+
+  it('adds a range of days off, skipping ones already added', async () => {
+    await db.unavailableDate.deleteMany({ where: { userId: c.staff.id } });
+    await db.unavailableDate.create({
+      data: { userId: c.staff.id, date: inDays(21) },
+    });
+    const t = await turn(s, c.staff.id, atLoc1(), {
+      name: 'add_day_off',
+      input: { date: inDays(20), to: inDays(23), note: 'Trip' },
+    });
+    expect(t.saved.action!.summary).toMatch(/Add 3 days.*\(1 already were\)/);
+    const outcome = await s.actions.confirm(c.staff.id, t.saved.action!.id);
+    expect(outcome.action.status).toBe('succeeded');
+    const dates = await db.unavailableDate.findMany({
+      where: { userId: c.staff.id },
+      orderBy: { date: 'asc' },
+    });
+    expect(dates.map((d) => d.date)).toEqual(
+      [20, 21, 22, 23].map((n) => inDays(n)),
+    );
+
+    const tooLong = await turn(s, c.staff.id, atLoc1(), {
+      name: 'add_day_off',
+      input: { date: inDays(40), to: inDays(80) },
+    });
+    expect(tooLong.saved.action).toBeFalsy();
+  });
+
   it('deletes proposed changes with the account', async () => {
     const t = await turn(s, c.staff.id, atLoc1(), {
       name: 'add_day_off',

@@ -1,9 +1,17 @@
-import { BadRequestException, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  NotFoundException,
+} from '@nestjs/common';
 import { z } from 'zod';
 import { atLeast } from '../ai-access';
 import { clip, personName, weeklyHours, when } from '../tools/tool-context';
 import { defineAction, type ActionContext } from './action';
-import { toWindows, weekInput } from './organization.actions';
+import {
+  applyWeekChange,
+  WEEK_CHANGE_USAGE,
+  weekChangeInput,
+} from './organization.actions';
 import {
   actor,
   clockInput,
@@ -15,6 +23,29 @@ import {
   requireOrg,
   visibleRequest,
 } from './resolve';
+
+const MAX_DAYS_OFF = 31;
+
+/** Every day from `from` to `to` (YYYY-MM-DD), at most MAX_DAYS_OFF. */
+function daysBetween(from: string, to: string): string[] {
+  const start = Date.parse(`${from}T00:00:00Z`);
+  const end = Date.parse(`${to}T00:00:00Z`);
+  if (isNaN(start) || isNaN(end)) {
+    throw new BadRequestException('Dates must be real days, as YYYY-MM-DD');
+  }
+  if (end < start) {
+    throw new BadRequestException('The last day must be on or after the first');
+  }
+  const count = (end - start) / 86_400_000 + 1;
+  if (count > MAX_DAYS_OFF) {
+    throw new BadRequestException(
+      `At most ${MAX_DAYS_OFF} days off at once; add longer stretches in parts`,
+    );
+  }
+  return Array.from({ length: count }, (_, i) =>
+    new Date(start + i * 86_400_000).toISOString().slice(0, 10),
+  );
+}
 
 const inOrg = (ctx: ActionContext) => !!ctx.orgId && ctx.accessRole !== 'none';
 
@@ -32,10 +63,11 @@ const requestIdInput = z.uuid().describe('requestId from list_shift_requests');
 export const employeeActions = [
   defineAction({
     name: 'set_my_availability',
-    description: 'replace your weekly availability',
-    usage: 'week: [{day: Mon..Sun, start, end}] (days left out = unavailable)',
+    description:
+      'change your weekly availability: some days (the rest kept) or the whole week',
+    usage: WEEK_CHANGE_USAGE('unavailable'),
     available: () => true,
-    input: z.object({ week: weekInput }),
+    input: weekChangeInput('unavailable'),
     args: z.object({
       windows: z.array(
         z.object({
@@ -45,16 +77,15 @@ export const employeeActions = [
         }),
       ),
     }),
-    // eslint-disable-next-line @typescript-eslint/require-await
-    async prepare(_deps, _ctx, input) {
-      const windows = toWindows(input.week);
-      const sorted = [...windows].sort(
-        (a, b) => a.weekday - b.weekday || a.startMinute - b.startMinute,
-      );
+    async prepare(deps, ctx, input) {
+      const current = input.week
+        ? []
+        : (await deps.availability.getMine(ctx.userId)).windows;
+      const windows = applyWeekChange(current, input);
       return {
         args: { windows },
         summary: windows.length
-          ? `Set your weekly availability to: ${weeklyHours(sorted).join('; ')}. Other days you're unavailable.`
+          ? `Set your weekly availability to: ${weeklyHours(windows).join('; ')}. Other days you're unavailable.`
           : 'Mark you unavailable every day of the week.',
       };
     },
@@ -69,29 +100,67 @@ export const employeeActions = [
 
   defineAction({
     name: 'add_day_off',
-    description: "add a day you can't work",
-    usage: 'date, note?',
+    description: "add days you can't work: one date, or from date to `to`",
+    usage: 'date, to? (last day of a range, up to 31 days), note?',
     available: () => true,
     input: z.object({
       date: dayInput,
+      to: dayInput.optional().describe('Last day, for a range of days off'),
       note: z.string().max(200).optional(),
     }),
-    args: z.object({ date: z.string(), note: z.string().max(200).nullable() }),
-    // eslint-disable-next-line @typescript-eslint/require-await
-    async prepare(_deps, _ctx, input) {
+    args: z.object({
+      dates: z.array(z.string()).min(1).max(MAX_DAYS_OFF),
+      note: z.string().max(200).nullable(),
+    }),
+    async prepare(deps, ctx, input) {
+      const all = daysBetween(input.date, input.to ?? input.date);
+      const have = new Set(
+        (await deps.availability.getMine(ctx.userId)).unavailableDates.map(
+          (d) => d.date,
+        ),
+      );
+      const dates = all.filter((d) => !have.has(d));
+      if (!dates.length) {
+        throw new BadRequestException(
+          all.length > 1
+            ? 'Those days are already days off'
+            : "You've already added that date",
+        );
+      }
+      const span =
+        dates.length === 1
+          ? dates[0]
+          : `${dates.length} days, ${dates[0]} to ${dates[dates.length - 1]}`;
+      const skipped =
+        dates.length < all.length
+          ? ` (${all.length - dates.length} already were)`
+          : '';
       return {
-        args: { date: input.date, note: input.note?.trim() || null },
-        summary: `Add ${input.date} as a day you can't work${input.note ? ` ("${clip(input.note)}")` : ''}.`,
+        args: { dates, note: input.note?.trim() || null },
+        summary: `Add ${span} as days you can't work${skipped}${input.note ? ` ("${clip(input.note)}")` : ''}.`,
       };
     },
     async execute(deps, ctx, args) {
-      await deps.availability.addDate(ctx.userId, {
-        date: args.date,
-        note: args.note ?? undefined,
-      });
+      let added = 0;
+      for (const date of args.dates) {
+        try {
+          await deps.availability.addDate(ctx.userId, {
+            date,
+            note: args.note ?? undefined,
+          });
+          added++;
+        } catch (e) {
+          // Added meanwhile (another device): that day is a day off anyway.
+          if (!(e instanceof ConflictException)) throw e;
+        }
+      }
+      const what =
+        args.dates.length === 1
+          ? `${args.dates[0]} is marked as a day off`
+          : `${args.dates.length} days off are saved, ${args.dates[0]} to ${args.dates[args.dates.length - 1]}`;
       return {
-        result: { date: args.date },
-        message: `Done: ${args.date} is marked as a day off. Managers will see it when scheduling.`,
+        result: { dates: args.dates.length, added },
+        message: `Done: ${what}. Managers will see ${args.dates.length === 1 ? 'it' : 'them'} when scheduling.`,
       };
     },
   }),
