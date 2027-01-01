@@ -23,6 +23,9 @@ export function useVoice(prefs: VoicePrefs) {
   const settings = useRef(prefs);
   // Which reading is current: a stopped or replaced one mustn't count as finished.
   const reading = useRef(0);
+  // Which listen is current: one replaced or stopped while it was starting
+  // mustn't start anyway, and each reports its words at most once.
+  const session = useRef(0);
   useEffect(() => {
     settings.current = prefs;
   });
@@ -57,19 +60,24 @@ export function useVoice(prefs: VoicePrefs) {
   /** One utterance. `onNothing` runs when it ended without words: voice conversations end there. */
   const listen = useCallback(
     async (onFinal: (text: string) => void, onNothing?: () => void) => {
+      const id = ++session.current;
       const rec = await recognitionModule();
       if (!rec) return onNothing?.();
       await stopSpeaking();
+      if (id !== session.current) return;
       setError(null);
       const permission = await rec.requestPermissionsAsync();
+      if (id !== session.current) return;
       if (!permission.granted) {
         setError("Microphone access is off. Turn it on in Settings, or type instead.");
         return onNothing?.();
       }
       clearSubs();
       let finalText = "";
+      let ended = false;
       subs.current = [
         rec.addListener("result", (e) => {
+          if (id !== session.current) return;
           const text = e.results[0]?.transcript ?? "";
           if (e.isFinal) finalText = text;
           setInterim(text);
@@ -85,6 +93,8 @@ export function useVoice(prefs: VoicePrefs) {
           );
         }),
         rec.addListener("end", () => {
+          if (ended || id !== session.current) return;
+          ended = true;
           clearSubs();
           setListening(false);
           setInterim("");
@@ -146,6 +156,7 @@ export function useVoice(prefs: VoicePrefs) {
   /** Stop listening and talking at once. */
   const stopAll = useCallback(async () => {
     reading.current++;
+    session.current++;
     clearSubs();
     (await recognitionModule())?.abort();
     (await speechModule())?.stop();

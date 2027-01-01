@@ -1,4 +1,4 @@
-import { Pressable, View } from "react-native";
+import { Pressable, View, useWindowDimensions } from "react-native";
 import { Feather } from "@expo/vector-icons";
 import { Button } from "@/components/ui/Button";
 import { Text } from "@/components/ui/Text";
@@ -20,10 +20,13 @@ export function SpeechBubble({
   onDismiss: () => void;
 }) {
   const c = useColors();
+  // A set width, not just a maximum: it sits in a right-aligned column, so it
+  // would otherwise shrink to the close button and squeeze the text to nothing.
+  const { width } = useWindowDimensions();
   return (
     <View
       style={{
-        maxWidth: 260,
+        width: Math.min(260, width - 32),
         borderRadius: 14,
         borderWidth: 1,
         borderColor: c.brd2,

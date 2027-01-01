@@ -1,6 +1,6 @@
-import { useRef } from "react";
+import { useEffect, useRef } from "react";
 import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, View, type ScrollViewInstance } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { Feather } from "@expo/vector-icons";
 import { Text } from "@/components/ui/Text";
 import { useColors } from "@/theme/useColors";
@@ -8,6 +8,7 @@ import { AssistantComposer, type VoiceTurn } from "./AssistantComposer";
 import { AssistantMessageBubble } from "./AssistantMessageBubble";
 import { Markdown } from "./Markdown";
 import { NiaMascot } from "./NiaMascot";
+import { useKeyboardHeight } from "../hooks/useKeyboardHeight";
 import type { NiaState } from "../utils/nia-states";
 import type { AssistantMessage, ChatPhase } from "../types";
 
@@ -81,6 +82,15 @@ export function AssistantChatSheet({
 }) {
   const c = useColors();
   const scroll = useRef<ScrollViewInstance>(null);
+  // iOS: lift the composer by the keyboard itself (see useKeyboardHeight),
+  // less the home-indicator space the safe area already leaves.
+  const keyboard = useKeyboardHeight();
+  const { bottom } = useSafeAreaInsets();
+  const lift = keyboard > 0 ? Math.max(0, keyboard - bottom) : 0;
+  // Keep the latest message in view above the keyboard.
+  useEffect(() => {
+    if (lift) scroll.current?.scrollToEnd({ animated: true });
+  }, [lift]);
   const seen = new Set<string>();
   const firstOfAction = messages.map((m) => {
     if (m.role !== "assistant" || !m.action || seen.has(m.action.id)) return false;
@@ -93,7 +103,7 @@ export function AssistantChatSheet({
   return (
     <Modal visible={visible} onRequestClose={onClose} animationType="slide" presentationStyle="pageSheet">
       <SafeAreaView style={{ flex: 1, backgroundColor: c.bg }} edges={Platform.OS === "ios" ? ["bottom"] : ["top", "bottom"]}>
-        <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : undefined}>
+        <KeyboardAvoidingView style={{ flex: 1, paddingBottom: lift }} enabled={Platform.OS !== "ios"}>
           <View style={{ flexDirection: "row", alignItems: "center", gap: 4, paddingHorizontal: 14, paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: c.brd }}>
             <NiaMascot state={state} size={36} />
             <View style={{ flex: 1, marginLeft: 6 }}>
