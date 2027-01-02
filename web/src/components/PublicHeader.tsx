@@ -24,10 +24,8 @@ export function PublicHeader({ variant = "marketing", authAction }: PublicHeader
       
       {variant === "marketing" && (
         <ul className="absolute left-1/2 -translate-x-1/2 hidden lg:flex items-center gap-[2px] list-none bg-surf/60 backdrop-blur-md border border-brd2 rounded-full p-[4px] shadow-sm">
-          <li><a href="#" className="block px-[18px] py-[6px] rounded-full text-tx2 no-underline text-[0.84rem] font-[500] tracking-[-0.01em] transition-all duration-200 hover:text-tx hover:bg-surf2">Features</a></li>
-          <li><a href="#" className="block px-[18px] py-[6px] rounded-full text-tx2 no-underline text-[0.84rem] font-[500] tracking-[-0.01em] transition-all duration-200 hover:text-tx hover:bg-surf2">How It Works</a></li>
-          <li><a href="#" className="block px-[18px] py-[6px] rounded-full text-tx2 no-underline text-[0.84rem] font-[500] tracking-[-0.01em] transition-all duration-200 hover:text-tx hover:bg-surf2">Pricing</a></li>
-          <li><a href="#" className="block px-[18px] py-[6px] rounded-full text-tx2 no-underline text-[0.84rem] font-[500] tracking-[-0.01em] transition-all duration-200 hover:text-tx hover:bg-surf2">Docs</a></li>
+          <li><Link href="/features" className="block px-[18px] py-[6px] rounded-full text-tx2 no-underline text-[0.84rem] font-[500] tracking-[-0.01em] transition-all duration-200 hover:text-tx hover:bg-surf2">Features</Link></li>
+          <li><Link href="/how-it-works" className="block px-[18px] py-[6px] rounded-full text-tx2 no-underline text-[0.84rem] font-[500] tracking-[-0.01em] transition-all duration-200 hover:text-tx hover:bg-surf2">How it works</Link></li>
         </ul>
       )}
 

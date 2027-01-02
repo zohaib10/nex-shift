@@ -6,7 +6,7 @@ import { PublicHeader } from "@/components/PublicHeader";
 import { hasSession } from "@/lib/session";
 import { useRevealOnScroll } from "@/features/landing/hooks/useRevealOnScroll";
 import { HeroSection } from "@/features/landing/components/HeroSection";
-import { StatsBand } from "@/features/landing/components/StatsBand";
+import { HighlightsBand } from "@/features/landing/components/HighlightsBand";
 import { FeaturesSection } from "@/features/landing/components/FeaturesSection";
 import { HowItWorksSection } from "@/features/landing/components/HowItWorksSection";
 import { RolesSection } from "@/features/landing/components/RolesSection";
@@ -33,7 +33,7 @@ export default function Home() {
     <main>
       <PublicHeader variant="marketing" />
       <HeroSection />
-      <StatsBand />
+      <HighlightsBand />
       <FeaturesSection />
       <HowItWorksSection />
       <RolesSection />

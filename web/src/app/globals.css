@@ -15,6 +15,9 @@
   --color-acc-brd: var(--acc-brd);
   --color-blu: var(--blu);
   --color-blu-bg: var(--blu-bg);
+  --color-amb: var(--amb);
+  --color-red: var(--red);
+  --color-vio: var(--vio);
   --color-nav: var(--nav);
   --color-mock: var(--mock);
 
@@ -43,6 +46,10 @@
   --acc-brd: rgba(0, 158, 118, 0.18);
   --blu: #2563EB;
   --blu-bg: rgba(37, 99, 235, 0.07);
+  /* Chart colours: warnings, bad outcomes, a fourth category. */
+  --amb: #D97706;
+  --red: #DC2626;
+  --vio: #7C3AED;
   --nav: rgba(246, 248, 250, 0.84);
   --mock: #EEF1F4;
 }
@@ -62,6 +69,9 @@
   --acc-brd: rgba(0, 212, 160, 0.22);
   --blu: #3B82F6;
   --blu-bg: rgba(59, 130, 246, 0.1);
+  --amb: #FFB000;
+  --red: #FF4D4D;
+  --vio: #A78BFA;
   --nav: rgba(8, 12, 18, 0.78);
   --mock: #0D1520;
 }

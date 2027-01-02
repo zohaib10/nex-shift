@@ -60,6 +60,12 @@ function setup() {
     positions: { list: jest.fn().mockResolvedValue([]) },
     locations: { addLocation: jest.fn(), setHours: jest.fn() },
     invites: { inviteMember: jest.fn() },
+    analytics: {
+      overview: jest.fn(),
+      scheduling: jest.fn(),
+      team: jest.fn(),
+      requests: jest.fn(),
+    },
   };
   const service = new AiToolsService(
     ...(Object.values(deps) as unknown as ConstructorParameters<

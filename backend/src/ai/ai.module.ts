@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { ThrottlerModule } from '@nestjs/throttler';
+import { AnalyticsModule } from '../analytics/analytics.module';
 import { AvailabilityModule } from '../availability/availability.module';
 import { InvitesModule } from '../invites/invites.module';
 import { LocationsModule } from '../locations/locations.module';
@@ -29,6 +30,7 @@ import { AiService } from './ai.service';
     PositionsModule,
     LocationsModule,
     InvitesModule,
+    AnalyticsModule,
     ThrottlerModule.forRoot([
       {
         ttl: 60_000,

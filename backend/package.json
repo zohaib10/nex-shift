@@ -23,7 +23,8 @@
     "test:e2e": "jest --config ./test/jest-e2e.json",
     "test:integration": "jest --config ./test/jest-integration.json --runInBand",
     "backfill:timezones": "ts-node src/scripts/backfill-location-timezones.ts",
-    "ai:chat": "ts-node src/scripts/ai-chat.ts"
+    "ai:chat": "ts-node src/scripts/ai-chat.ts",
+    "seed:demo": "ts-node src/scripts/seed-demo.ts"
   },
   "dependencies": {
     "@ai-sdk/groq": "^4.0.102",

@@ -15,6 +15,7 @@ import { AiActionsService } from '../../src/ai/actions/ai-actions.service';
 import { AiConversationService } from '../../src/ai/ai-conversation.service';
 import { AiTipsService } from '../../src/ai/ai-tips.service';
 import { AiToolsService } from '../../src/ai/ai-tools.service';
+import { AnalyticsService } from '../../src/analytics/analytics.service';
 import { makeServices } from './harness';
 
 /**
@@ -53,6 +54,7 @@ export function makeAiServices() {
     new PositionsService(db, events),
     new LocationsService(db, events),
     new InvitesService(db, email as unknown as EmailService, access, events),
+    new AnalyticsService(db, access),
   );
   const conversations = new AiConversationService(db, access);
   const actions = new AiActionsService(db, conversations, tools, events);
