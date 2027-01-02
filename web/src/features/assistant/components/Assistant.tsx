@@ -100,6 +100,7 @@ export function Assistant() {
     answeredInConversation.current = (text) => readAndListen(text);
   }, [readAndListen]);
   const messages = useConversationMessages(chat.conversationId);
+  const waiting = chat.waiting(messages.data);
   const decision = useActionDecision(chat.conversationId);
 
   const awake: NiaState = speech.listening
@@ -214,8 +215,8 @@ export function Assistant() {
         <AssistantConversation
             messages={messages.data ?? []}
             loading={messages.isLoading && !!chat.conversationId}
-            pendingUser={chat.pendingUser}
-            draft={chat.draft}
+            pendingUser={waiting.pendingUser}
+            draft={waiting.draft}
             phase={decision.isPending ? "executing" : chat.phase}
             error={chat.error ?? (decision.error ? errorMessage(decision.error) : null)}
             deciding={decision.isPending}

@@ -16,11 +16,19 @@ import {
   type AiAccess,
 } from '../ai-conversation.service';
 import { AiToolsService } from '../ai-tools.service';
-import { actionView, type ActionContext, type ActionView } from './action';
+import {
+  actionView,
+  type ActionContext,
+  type ActionView,
+  type FollowUp,
+} from './action';
+import { ACTION_TTL_MS } from '../ai-conversation.service';
 import { ACTIONS_BY_NAME } from './index';
 
 export interface ActionOutcome {
   action: ActionView;
+  /** A follow-up change the server offered right away (publish what was just drafted), pending. */
+  next?: ActionView;
   /** The assistant's reply about it, saved in the conversation (null if nothing new was said). */
   message: { id: string; content: string } | null;
 }
@@ -60,6 +68,8 @@ export class AiActionsService {
     let resultMessage: string;
     let result: Prisma.InputJsonObject | undefined;
     let errorCode: string | null = null;
+    let offer: FollowUp | null = null;
+    let offerCtx: ActionContext | null = null;
     try {
       access = await this.conversations.resolveAccess(
         userId,
@@ -83,6 +93,8 @@ export class AiActionsService {
       status = 'succeeded';
       resultMessage = done.message;
       result = done.result;
+      offer = def.followUp?.(ctx, args, done) ?? null;
+      offerCtx = ctx;
     } catch (e) {
       status = 'failed';
       if (e instanceof HttpException && e.getStatus() < 500) {
@@ -107,17 +119,72 @@ export class AiActionsService {
         completedAt: new Date(),
       },
     });
+    // Offer the follow-up (e.g. publishing the new drafts) as its own
+    // pending change, on the done message, so Confirm / Cancel sit right there.
+    const next =
+      offer && offerCtx
+        ? await this.proposeFollowUp(row, offerCtx, offer)
+        : null;
+    const said = offer
+      ? `${resultMessage} ${next ? offer.ask : offer.otherwise}`
+      : resultMessage;
     const message = await this.conversations.appendMessage(
       userId,
       row.conversationId,
       access ?? NO_ACCESS,
-      { role: 'assistant', content: resultMessage, actionId: row.id },
+      { role: 'assistant', content: said, actionId: next?.id ?? row.id },
     );
     this.logger.log(
       `ai: action ${status} id=${row.id} kind=${row.kind} conversation=${row.conversationId} org=${row.organizationId ?? '-'} by=${userId} ms=${Date.now() - started}${errorCode ? ` code=${errorCode}` : ''}`,
     );
     this.record(finished, Date.now() - started);
-    return { action: actionView(finished), message };
+    return {
+      action: actionView(finished),
+      message,
+      ...(next ? { next: actionView(next) } : {}),
+    };
+  }
+
+  /**
+   * Prepares and saves a follow-up change as pending, exactly like a
+   * proposal from the model (availability, input and args validated,
+   * prepare's access checks). Null when it can't be offered; never throws.
+   */
+  private async proposeFollowUp(
+    row: AiAction,
+    ctx: ActionContext,
+    offer: FollowUp,
+  ): Promise<AiAction | null> {
+    try {
+      const def = ACTIONS_BY_NAME.get(offer.change);
+      if (!def || !def.available(ctx)) return null;
+      const input = def.input.parse(offer.input);
+      const prepared = await def.prepare(this.tools.deps, ctx, input);
+      const args = def.args.parse(prepared.args);
+      return await this.prisma.$transaction(async (tx) => {
+        await tx.aiAction.updateMany({
+          where: { conversationId: row.conversationId, status: 'pending' },
+          data: { status: 'cancelled', decidedAt: new Date() },
+        });
+        return tx.aiAction.create({
+          data: {
+            conversationId: row.conversationId,
+            userId: row.userId,
+            organizationId: row.organizationId,
+            locationId: row.locationId,
+            kind: def.name,
+            args: args as Prisma.InputJsonObject,
+            summary: prepared.summary,
+            expiresAt: new Date(Date.now() + ACTION_TTL_MS),
+          },
+        });
+      });
+    } catch (e) {
+      this.logger.warn(
+        `ai: follow-up not offered after=${row.id} kind=${offer.change}: ${(e as Error)?.name ?? 'Error'}`,
+      );
+      return null;
+    }
   }
 
   async cancel(userId: string, actionId: string): Promise<ActionOutcome> {

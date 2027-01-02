@@ -181,7 +181,12 @@ export class AiConversationService {
             conversationId: conversation.id,
             userId,
             organizationId: conversation.orgId,
-            locationId: conversation.locationId,
+            // A location chat's changes are always for its location; an
+            // organization-wide chat's may name one (resolved and checked).
+            locationId:
+              conversation.locationId ??
+              (conversation.orgId ? turn.proposal.locationId : null) ??
+              null,
             kind: turn.proposal.kind,
             args: turn.proposal.args as Prisma.InputJsonObject,
             summary: turn.proposal.summary,

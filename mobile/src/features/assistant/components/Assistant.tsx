@@ -119,6 +119,7 @@ export function Assistant() {
     answeredInConversation.current = (text) => readAndListen(text);
   }, [readAndListen]);
   const messages = useConversationMessages(chat.conversationId);
+  const waiting = chat.waiting(messages.data);
   const decision = useActionDecision(chat.conversationId);
 
   useEffect(() => {
@@ -151,7 +152,8 @@ export function Assistant() {
       { id, decision: d },
       {
         onSuccess: (r) => {
-          setSaid(r.message ? { text: r.message.content } : null);
+          // A follow-up offer (publish the new drafts) gets its Confirm / Cancel in the bubble.
+          setSaid(r.message ? { text: r.message.content, action: r.next } : null);
           afterAction(r.action);
           // Read aloud only when confirmed in a voice conversation.
           if (r.message) conversation.answered(r.message.content);
@@ -259,8 +261,8 @@ export function Assistant() {
         subtitle={subtitle}
         messages={messages.data ?? []}
         loading={messages.isLoading && !!chat.conversationId}
-        pendingUser={chat.pendingUser}
-        draft={chat.draft}
+        pendingUser={waiting.pendingUser}
+        draft={waiting.draft}
         phase={decision.isPending ? "executing" : chat.phase}
         error={chat.error ?? (decision.error ? errorMessage(decision.error) : null)}
         deciding={decision.isPending}

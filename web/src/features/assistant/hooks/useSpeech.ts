@@ -86,12 +86,12 @@ export function useSpeech(prefs: VoicePrefs) {
       setInterim(finalText + live);
     };
     r.onerror = (e) => {
+      // Silence just ends the voice conversation (that's how it stops); not an error.
+      if (e.error === "no-speech" || e.error === "aborted") return;
       setError(
         e.error === "not-allowed" || e.error === "service-not-allowed"
           ? "Microphone access is blocked. Allow it in your browser, or type instead."
-          : e.error === "no-speech"
-            ? "I didn’t catch that. Try again, or type instead."
-            : "Voice input isn’t working right now. Type instead.",
+          : "Voice input isn’t working right now. Type instead.",
       );
     };
     r.onend = () => {

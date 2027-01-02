@@ -228,8 +228,12 @@ describe('AiToolsService', () => {
         locationId: 'loc1',
         userId: null,
         // 9 AM in New York
-        startsAt: '2027-01-05T14:00:00.000Z',
-        endsAt: '2027-01-05T22:00:00.000Z',
+        windows: [
+          {
+            startsAt: '2027-01-05T14:00:00.000Z',
+            endsAt: '2027-01-05T22:00:00.000Z',
+          },
+        ],
       },
     });
     expect(deps.access.assertCanManageLocation).toHaveBeenCalledWith(
@@ -260,7 +264,7 @@ describe('AiToolsService', () => {
       error: string;
     };
     expect(out.error).toMatch(
-      /Details for create_shift are incomplete or invalid: date: .*start: .*Expected: date, start, end/,
+      /Details for create_shift are incomplete or invalid: date: .*start: .*Expected: date or dates: \[days\], start, end/,
     );
     expect(box.proposal).toBeNull();
     expect(deps.access.assertCanManageLocation).not.toHaveBeenCalled();

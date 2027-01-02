@@ -7,7 +7,7 @@ import {
   ServiceUnavailableException,
 } from '@nestjs/common';
 import { isStepCount, streamText, type ToolSet } from 'ai';
-import { dateKeyIn, weekdayOf } from '../common/zoned-time';
+import { addDays, dateKeyIn, weekdayOf } from '../common/zoned-time';
 import { ORG_TYPES } from '../positions/default-positions';
 import { TransactionsService } from '../transactions/transactions.service';
 import { ProposalBox, type ActionView } from './actions/action';
@@ -368,8 +368,9 @@ export class AiService {
   ) {
     const { access } = c;
     const today = dateKeyIn(new Date(), access.timezone);
+    const thisMonday = addDays(today, -weekdayOf(today));
     return buildSystemPrompt({
-      today: `${today} (${WEEKDAYS[weekdayOf(today)]})`,
+      today: `${today} (${WEEKDAYS[weekdayOf(today)]}); this week is Mon ${thisMonday} to Sun ${addDays(thisMonday, 6)}, next week Mon ${addDays(thisMonday, 7)} to Sun ${addDays(thisMonday, 13)}`,
       timezone: access.timezone,
       organization: access.organization && {
         name: access.organization.name,

@@ -83,13 +83,12 @@ export function useVoice(prefs: VoicePrefs) {
           setInterim(text);
         }),
         rec.addListener("error", (e) => {
-          if (e.error === "aborted") return;
+          // Silence just ends the voice conversation (that's how it stops); not an error.
+          if (e.error === "aborted" || e.error === "no-speech" || e.error === "speech-timeout") return;
           setError(
             e.error === "not-allowed" || e.error === "service-not-allowed"
               ? "Speech recognition is off. Turn it on in Settings, or type instead."
-              : e.error === "no-speech" || e.error === "speech-timeout"
-                ? "I didn’t catch that. Tap and try again."
-                : "Voice isn’t working right now. Type instead.",
+              : "Voice isn’t working right now. Type instead.",
           );
         }),
         rec.addListener("end", () => {

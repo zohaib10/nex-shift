@@ -1,6 +1,6 @@
-import { BadRequestException } from '@nestjs/common';
+import { BadRequestException, HttpException } from '@nestjs/common';
 import { z } from 'zod';
-import { addDays, zonedToUtc } from '../../common/zoned-time';
+import { addDays, dateKeyIn, zonedToUtc } from '../../common/zoned-time';
 import { atLeast } from '../ai-access';
 import { clip, when } from '../tools/tool-context';
 import { defineAction, type ActionContext } from './action';
@@ -22,6 +22,15 @@ const shiftIdInput = z
   .uuid()
   .describe('shiftId from get_location_schedule or get_coverage_gaps');
 
+/** "Sat, Jan 2" from YYYY-MM-DD. */
+const sayDay = (day: string) =>
+  new Intl.DateTimeFormat('en-US', {
+    timeZone: 'UTC',
+    weekday: 'short',
+    month: 'short',
+    day: 'numeric',
+  }).format(new Date(`${day}T12:00:00Z`));
+
 const label = (startsAt: Date, endsAt: Date, tz: string) => {
   const w = when(startsAt, endsAt, tz);
   return `${w.day}, ${w.time}`;
@@ -36,46 +45,68 @@ function sameLocation(ctx: ActionContext, locationId: string) {
   return here;
 }
 
+/** Most shifts one proposal may create (two weeks of days). */
+const MAX_SHIFTS_AT_ONCE = 14;
+
 export const scheduleActions = [
   defineAction({
     name: 'create_shift',
-    description: 'draft shift here, assigned or open',
-    usage: 'date, start, end, person?, position?, notes?',
+    description:
+      'draft shift(s) here, assigned or open; several days at once with dates',
+    usage: 'date or dates: [days], start, end, person?, position?, notes?',
     available: managesHere,
-    input: z.object({
-      date: dayInput,
-      start: clockInput,
-      end: clockInput.describe(
-        'End time, HH:MM; at or before the start means the next day',
-      ),
-      person: z
-        .string()
-        .max(100)
-        .optional()
-        .describe('Who works it, by name. Leave out for an open shift.'),
-      position: z
-        .string()
-        .max(60)
-        .optional()
-        .describe('Job position by name (RN, CNA…), not an access role'),
-      notes: z.string().max(500).optional(),
-    }),
+    input: z
+      .object({
+        date: dayInput.optional(),
+        dates: z
+          .array(dayInput)
+          .min(1)
+          .max(MAX_SHIFTS_AT_ONCE)
+          .optional()
+          .describe(
+            'Several days with the same times (e.g. Mon–Fri next week): one shift each',
+          ),
+        start: clockInput,
+        end: clockInput.describe(
+          'End time, HH:MM; at or before the start means the next day',
+        ),
+        person: z
+          .string()
+          .max(100)
+          .optional()
+          .describe('Who works it, by name. Leave out for an open shift.'),
+        position: z
+          .string()
+          .max(60)
+          .optional()
+          .describe('Job position by name (RN, CNA…), not an access role'),
+        notes: z
+          .string()
+          .max(500)
+          .optional()
+          .describe('Only a note the person gave; never make one up'),
+      })
+      .refine((i) => !!i.date !== !!i.dates, {
+        message: 'Give either date or dates',
+      }),
     args: z.object({
       locationId: z.string(),
       userId: z.string().nullable(),
       positionId: z.string().nullable(),
-      startsAt: z.iso.datetime(),
-      endsAt: z.iso.datetime(),
+      windows: z
+        .array(
+          z.object({ startsAt: z.iso.datetime(), endsAt: z.iso.datetime() }),
+        )
+        .min(1)
+        .max(MAX_SHIFTS_AT_ONCE),
       notes: z.string().max(500).nullable(),
     }),
     async prepare(deps, ctx, input) {
       const { orgId, locationId } = requireLocation(ctx);
       await deps.access.assertCanManageLocation(orgId, locationId, ctx.userId);
-      const { startsAt, endsAt } = localWindow(
-        input.date,
-        input.start,
-        input.end,
-        ctx.timezone,
+      const days = [...new Set(input.dates ?? [input.date!])].sort();
+      const windows = days.map((day) =>
+        localWindow(day, input.start, input.end, ctx.timezone),
       );
       const person = input.person
         ? await rosterPerson(deps, orgId, locationId, input.person)
@@ -88,16 +119,28 @@ export const scheduleActions = [
           `${person.name} isn't set up as ${pos.name}. An admin can add the position to them first.`,
         );
       }
+      const who = `${pos ? ` for ${pos.name}` : ''}, ${person ? `assigned to ${person.name}` : 'left open (unassigned)'}${input.notes ? `, with the note "${clip(input.notes)}"` : ''}`;
+      const first = windows[0];
+      const summary =
+        windows.length === 1
+          ? `Create a draft shift on ${label(first.startsAt, first.endsAt, ctx.timezone)}${who}. Staff won't see it until the schedule is published.`
+          : `Create ${windows.length} draft shifts, ${when(first.startsAt, first.endsAt, ctx.timezone).time} on ${windows
+              .map((w) => when(w.startsAt, w.endsAt, ctx.timezone).day)
+              .join(
+                '; ',
+              )}${who}. Staff won't see them until the schedule is published.`;
       return {
         args: {
           locationId,
           userId: person?.userId ?? null,
           positionId: pos?.id ?? null,
-          startsAt: startsAt.toISOString(),
-          endsAt: endsAt.toISOString(),
+          windows: windows.map((w) => ({
+            startsAt: w.startsAt.toISOString(),
+            endsAt: w.endsAt.toISOString(),
+          })),
           notes: input.notes?.trim() || null,
         },
-        summary: `Create a draft shift on ${label(startsAt, endsAt, ctx.timezone)}${pos ? ` for ${pos.name}` : ''}, ${person ? `assigned to ${person.name}` : 'left open (unassigned)'}${input.notes ? `, with the note "${clip(input.notes)}"` : ''}. Staff won't see it until the schedule is published.`,
+        summary,
       };
     },
     async execute(deps, ctx, args) {
@@ -107,17 +150,71 @@ export const scheduleActions = [
         args.locationId,
         ctx.userId,
       );
-      const created = await deps.shifts.create(orgId, ctx.userId, {
-        locationId: args.locationId,
-        userId: args.userId ?? undefined,
-        positionId: args.positionId ?? undefined,
-        startsAt: args.startsAt,
-        endsAt: args.endsAt,
-        notes: args.notes ?? undefined,
-      });
+      const created: Awaited<ReturnType<typeof deps.shifts.create>>[] = [];
+      const failed: string[] = [];
+      let firstError: unknown = null;
+      // One at a time, each with the service's own checks (overlaps and
+      // positions). A day that's refused is reported; the rest still happen.
+      for (const w of args.windows) {
+        try {
+          created.push(
+            await deps.shifts.create(orgId, ctx.userId, {
+              locationId: args.locationId,
+              userId: args.userId ?? undefined,
+              positionId: args.positionId ?? undefined,
+              startsAt: w.startsAt,
+              endsAt: w.endsAt,
+              notes: args.notes ?? undefined,
+            }),
+          );
+        } catch (e) {
+          if (!(e instanceof HttpException) || e.getStatus() >= 500) throw e;
+          firstError ??= e;
+          const day = when(
+            new Date(w.startsAt),
+            new Date(w.endsAt),
+            ctx.timezone,
+          ).day;
+          failed.push(`${day} (${e.message})`);
+        }
+      }
+      if (!created.length) throw firstError as Error;
+      const one = created[0];
+      const whoFor = one.user
+        ? `for ${one.user.firstName} ${one.user.lastName}`.trim()
+        : 'left open';
+      const made =
+        created.length === 1
+          ? `I created a draft shift on ${label(one.startsAt, one.endsAt, ctx.timezone)}, ${whoFor}`
+          : `I created ${created.length} draft shifts (${created
+              .map((c) => when(c.startsAt, c.endsAt, ctx.timezone).day)
+              .join('; ')}), ${whoFor}`;
+      const skipped = failed.length
+        ? ` I couldn't create ${failed.join('; ')}.`
+        : '';
       return {
-        result: { shiftId: created.id },
-        message: `Done: I created a draft shift on ${label(created.startsAt, created.endsAt, ctx.timezone)}, ${created.user ? `for ${created.user.firstName} ${created.user.lastName}`.trim() : 'left open'}. Publish the schedule when you're ready for staff to see it.`,
+        result: {
+          shiftId: one.id,
+          shiftIds: created.map((c) => c.id),
+          failed: failed.length,
+        },
+        message: `Done: ${made}.${skipped}`,
+      };
+    },
+    // Offer to publish what was just drafted, so they needn't ask.
+    followUp(ctx, args, done) {
+      const n = Array.isArray(done.result.shiftIds)
+        ? done.result.shiftIds.length
+        : 1;
+      const them = n === 1 ? 'it' : 'them';
+      const days = args.windows.map((w) =>
+        dateKeyIn(new Date(w.startsAt), ctx.timezone),
+      );
+      return {
+        change: 'publish_schedule',
+        input: { from: days[0], to: days[days.length - 1] },
+        ask: `Want me to publish ${them} now so staff can see ${them}?`,
+        otherwise: `Publish the schedule when you're ready for staff to see ${them}.`,
       };
     },
   }),
@@ -438,13 +535,13 @@ export const scheduleActions = [
       );
       if (!drafts.length) {
         throw new BadRequestException(
-          `There are no draft shifts to publish from ${input.from} to ${input.to}`,
+          `There are no draft shifts to publish from ${sayDay(input.from)} to ${sayDay(input.to)}`,
         );
       }
       const open = drafts.filter((s) => !s.userId).length;
       return {
         args: { locationId, from: from.toISOString(), to: to.toISOString() },
-        summary: `Publish ${drafts.length} draft shift${drafts.length === 1 ? '' : 's'} from ${input.from} to ${input.to}${open ? ` (${open} still open)` : ''}. Everyone on them is told.`,
+        summary: `Publish ${drafts.length} draft shift${drafts.length === 1 ? '' : 's'} from ${sayDay(input.from)} to ${sayDay(input.to)}${open ? ` (${open} still open)` : ''}. Everyone on them is told.`,
       };
     },
     async execute(deps, ctx, args) {

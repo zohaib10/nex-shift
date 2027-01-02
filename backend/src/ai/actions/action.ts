@@ -4,6 +4,7 @@ import { z } from 'zod';
 import type { OrgRole } from '../../organizations/roles';
 import type { AiAccessRole } from '../ai-access';
 import type { AiToolDeps } from '../tools/tool-deps';
+import { namedLocationContext } from '../tools/named-location';
 import { aiTool, type ToolOutput } from '../tools/tool-context';
 
 /**
@@ -69,6 +70,24 @@ export interface ActionDef<
     ctx: ActionContext,
     args: z.infer<ARGS>,
   ): Promise<Executed>;
+  /**
+   * A change to offer as soon as this one succeeds (publishing the drafts
+   * it made). The server prepares it like any proposal (same access checks)
+   * and saves it pending; the person still confirms it. `ask` ends the done
+   * message when it's offered, `otherwise` when it can't be.
+   */
+  followUp?(
+    ctx: ActionContext,
+    args: z.infer<ARGS>,
+    done: Executed,
+  ): FollowUp | null;
+}
+
+export interface FollowUp {
+  change: string;
+  input: Record<string, unknown>;
+  ask: string;
+  otherwise: string;
 }
 
 export type AnyAction = ActionDef<
@@ -88,6 +107,8 @@ export interface ActionProposal {
   kind: string;
   args: Record<string, unknown>;
   summary: string;
+  /** In an organization-wide chat, the location a change was made for (named by the person). */
+  locationId?: string;
 }
 
 /** Collects this chat's proposal: one per turn, so "yes" has one meaning. */
@@ -109,19 +130,29 @@ export function changeTool(
   ctx: ActionContext,
   defs: AnyAction[],
   box: ProposalBox,
+  /** Organization-wide chats: changes made at a location the person names. */
+  atLocation: AnyAction[] = [],
 ): Tool {
-  const byName = new Map(defs.map((d) => [d.name, d]));
-  const names = defs.map((d) => d.name) as [string, ...string[]];
-  const catalog = defs
-    .map((d) => `${d.name}(${d.usage}): ${d.description}`)
+  const all = [...defs, ...atLocation];
+  const byName = new Map(all.map((d) => [d.name, d]));
+  const needsLocation = new Set(atLocation.map((d) => d.name));
+  const names = all.map((d) => d.name) as [string, ...string[]];
+  const catalog = all
+    .map(
+      (d) =>
+        `${d.name}(${needsLocation.has(d.name) ? 'location, ' : ''}${d.usage}): ${d.description}`,
+    )
     .join('\n');
   return aiTool(ctx, 'propose_change', {
-    description: `Propose ONE change; nothing happens until the person confirms. Times HH:MM 24h local, days YYYY-MM-DD (convert what people say; never ask them for a format), people/positions/locations by name, shiftId/requestId from other tools. ? = optional.\n${catalog}`,
+    description: `Propose ONE change; nothing happens until the person confirms. Times HH:MM 24h local, days YYYY-MM-DD (convert what people say; never ask them for a format), people/positions/locations by name, shiftId/requestId from other tools. ? = optional.${atLocation.length ? ' "location" = the location name, top-level beside details.' : ''}\n${catalog}`,
     inputSchema: z.object({
       change: z.enum(names),
+      ...(atLocation.length ? { location: z.string().min(1).optional() } : {}),
       details: z.record(z.string(), z.unknown()).default({}),
     }),
-    execute: async ({ change, details }): Promise<ToolOutput> => {
+    execute: async (input): Promise<ToolOutput> => {
+      const { change, details } = input;
+      const location = (input as { location?: string }).location;
       const def = byName.get(change);
       if (!def) return { error: 'That change isn’t available here.' };
       if (box.proposal) {
@@ -130,10 +161,10 @@ export function changeTool(
             'One change at a time: describe the change already proposed and let the person confirm or cancel it first.',
         };
       }
-      const input = def.input.safeParse(details);
-      if (!input.success) {
+      const parsed = def.input.safeParse(details);
+      if (!parsed.success) {
         return {
-          error: `Details for ${change} are incomplete or invalid: ${input.error.issues
+          error: `Details for ${change} are incomplete or invalid: ${parsed.error.issues
             .slice(0, 5)
             .map((i) => `${i.path.join('.') || 'details'}: ${i.message}`)
             .join(
@@ -141,10 +172,35 @@ export function changeTool(
             )}. Expected: ${def.usage}. Ask the person for anything missing.`,
         };
       }
-      const prepared = await def.prepare(deps, ctx, input.data);
+      let at: ActionContext = ctx;
+      if (needsLocation.has(change)) {
+        if (!location || !ctx.orgId) {
+          return {
+            error:
+              'Which location is this for? Ask the person, then pass its name as location.',
+          };
+        }
+        const named = await namedLocationContext(
+          deps,
+          { userId: ctx.userId, orgId: ctx.orgId },
+          location,
+        );
+        if (!def.available(named)) {
+          return {
+            error: `You can’t make that change at ${named.locationName}: only its managers and admins can.`,
+          };
+        }
+        at = named;
+      }
+      const prepared = await def.prepare(deps, at, parsed.data);
       // Checked here too, so a bad prepare can't store args execute would reject.
       const args = def.args.parse(prepared.args);
-      box.proposal = { kind: def.name, args, summary: prepared.summary };
+      box.proposal = {
+        kind: def.name,
+        args,
+        summary: prepared.summary,
+        ...(at !== ctx && at.locationId ? { locationId: at.locationId } : {}),
+      };
       return {
         status: 'awaiting_confirmation',
         summary: prepared.summary,
