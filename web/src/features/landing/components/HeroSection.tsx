@@ -1,12 +1,11 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowRight, Play } from "lucide-react";
+import { ArrowRight } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Heading } from "@/components/ui/Heading";
 import { Text } from "@/components/ui/Text";
-
-const CUSTOMERS = ["MedGroup", "CareAxis", "NovaClinics", "HealthBridge", "PulseHealth"];
 
 export function HeroSection() {
   const router = useRouter();
@@ -17,7 +16,7 @@ export function HeroSection() {
 
       <div className="inline-flex items-center gap-[7px] bg-acc-bg border border-acc-brd text-acc py-[5px] px-[14px] rounded-full text-[0.7rem] font-semibold tracking-[0.07em] uppercase mb-6 md:mb-[26px] animate-up relative z-10">
         <span className="w-[5px] h-[5px] rounded-full bg-acc animate-[var(--animate-blink)]" />
-        Healthcare Workforce Platform
+        Healthcare staff scheduling
       </div>
 
       <Heading variant="hero" as="h1" className="relative z-10">
@@ -25,23 +24,14 @@ export function HeroSection() {
       </Heading>
 
       <Text variant="hero" className="relative z-10">
-        NexShift brings scheduling, workforce management, and staff coordination into one fluid platform — for clinics and hospital systems alike.
+        Schedules, time off, shift swaps and availability for your whole team, on the web and on their phones. From a single clinic to many locations.
       </Text>
 
       <div className="mt-8 md:mt-[34px] flex flex-col sm:flex-row gap-4 sm:gap-[11px] items-center justify-center animate-up [animation-delay:210ms] relative z-10">
-        <Button size="lg" className="w-full sm:w-auto" onClick={() => router.push("/signup")}>Start for free <ArrowRight className="w-[17px] h-[17px] ml-[2px]" /></Button>
-        <Button variant="link"><Play className="w-[14px] h-[14px] fill-current mr-[1px]" /> Watch a demo</Button>
-      </div>
-
-      <div className="mt-12 md:mt-[54px] flex flex-col items-center gap-[13px] animate-up [animation-delay:280ms] relative z-10">
-        <Text variant="small" className="transition-colors duration-300">Trusted by healthcare teams</Text>
-        <div className="flex flex-wrap justify-center gap-x-6 gap-y-4 md:gap-[38px] items-center max-w-[400px] md:max-w-none">
-          {CUSTOMERS.map((name) => (
-            <span key={name} className="font-geist text-[0.8rem] font-semibold text-tx3 tracking-[0.03em] uppercase transition-colors duration-300">
-              {name}
-            </span>
-          ))}
-        </div>
+        <Button size="lg" className="w-full sm:w-auto" onClick={() => router.push("/signup")}>Get started <ArrowRight className="w-[17px] h-[17px] ml-[2px]" /></Button>
+        <Link href="/how-it-works" className="text-[0.9rem] font-medium text-tx2 hover:text-tx transition-colors duration-200 px-3 py-2">
+          See how it works
+        </Link>
       </div>
     </section>
   );

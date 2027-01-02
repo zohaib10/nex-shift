@@ -18,6 +18,7 @@ export const AI_SCREENS = [
   'locations',
   'positions',
   'settings',
+  'analytics',
   'me',
   'other',
 ] as const;

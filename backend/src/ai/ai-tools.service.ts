@@ -11,12 +11,14 @@ import { MembersService } from '../members/members.service';
 import { PositionsService } from '../positions/positions.service';
 import { LocationsService } from '../locations/locations.service';
 import { InvitesService } from '../invites/invites.service';
+import { AnalyticsService } from '../analytics/analytics.service';
 import {
   changeTool,
   type ActionContext,
   type ProposalBox,
 } from './actions/action';
 import { ACTIONS } from './actions';
+import { analyticsTools } from './tools/analytics.tools';
 import { availabilityTools } from './tools/availability.tools';
 import { employeeTools } from './tools/employee.tools';
 import { insightTools } from './tools/insight.tools';
@@ -54,6 +56,7 @@ export class AiToolsService {
     positions: PositionsService,
     locations: LocationsService,
     invites: InvitesService,
+    analytics: AnalyticsService,
   ) {
     this.deps = {
       prisma,
@@ -66,6 +69,7 @@ export class AiToolsService {
       positions,
       locations,
       invites,
+      analytics,
     };
   }
 
@@ -169,6 +173,7 @@ export class AiToolsService {
       ...availabilityTools(this.deps, ctx),
       ...requestTools(this.deps, ctx),
       ...insightTools(this.deps, ctx),
+      ...analyticsTools(this.deps, ctx),
     };
   }
 }

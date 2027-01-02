@@ -27,6 +27,7 @@ import { useVoiceConversation } from "../hooks/useVoiceConversation";
 import { useSwitchToNewOrganization } from "../hooks/useSwitchToNewOrganization";
 import type { NiaState } from "../utils/nia-states";
 import { screenFromPath } from "../utils/screen";
+import { onAskNia } from "../utils/ask";
 import { errorMessage } from "../utils/stream";
 import type { AssistantAction, AssistantScope } from "../types";
 
@@ -124,6 +125,17 @@ export function Assistant() {
     if ((awake === "idle" && !flash) || sleep.asleep) showFlash("success", 1600);
     sleep.wake();
   };
+
+  // "Ask Nia" from another page (utils/ask.ts): open and send it as a typed question.
+  const { send } = chat;
+  useEffect(
+    () =>
+      onAskNia((message) => {
+        setOpen(true);
+        void send(message);
+      }),
+    [send],
+  );
 
   if (!enabled) return null;
   const state: NiaState = sleep.asleep ? "sleepy" : awake;

@@ -8,6 +8,7 @@ import type { MembersService } from '../../members/members.service';
 import type { PositionsService } from '../../positions/positions.service';
 import type { LocationsService } from '../../locations/locations.service';
 import type { InvitesService } from '../../invites/invites.service';
+import type { AnalyticsService } from '../../analytics/analytics.service';
 
 /** The existing services tools call: they hold the business and access rules. */
 export interface AiToolDeps {
@@ -21,6 +22,7 @@ export interface AiToolDeps {
   positions: PositionsService;
   locations: LocationsService;
   invites: InvitesService;
+  analytics: AnalyticsService;
 }
 
 /**
