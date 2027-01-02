@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { AI_KEY, refreshAppData } from "./useAssistantQueries";
 import { errorMessage, streamChat } from "../utils/stream";
-import type { AssistantAction, AssistantScope, ChatPhase } from "../types";
+import type { AssistantAction, AssistantMessage, AssistantScope, ChatPhase } from "../types";
 
 /**
  * One conversation's chat: sends a message over the streaming endpoint and
@@ -23,6 +23,9 @@ export function useAssistantChat(
   const [draft, setDraft] = useState("");
   const [pendingUser, setPendingUser] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // The last saved message when this question was sent (null: none yet), so
+  // the waiting copies can disappear in the same frame the saved answer shows.
+  const [sentAfter, setSentAfter] = useState<string | null | undefined>(undefined);
   const abort = useRef<AbortController | null>(null);
   // `busy` is render state, so two sends in the same tick (a voice result
   // delivered twice, a double tap) would both see it false: this can't.
@@ -38,6 +41,7 @@ export function useAssistantChat(
     setDraft("");
     setPendingUser(null);
     setError(null);
+    setSentAfter(undefined);
   }
   const currentKey = useRef(key);
   useEffect(() => {
@@ -53,6 +57,10 @@ export function useAssistantChat(
       if (!message || busy || sending.current) return false;
       sending.current = true;
       setPendingUser(message);
+      const saved = conversationId
+        ? qc.getQueryData<AssistantMessage[]>([AI_KEY, "messages", conversationId])
+        : undefined;
+      setSentAfter(saved?.at(-1)?.id ?? null);
       setError(null);
       setDraft("");
       setPhase("connecting");
@@ -129,7 +137,20 @@ export function useAssistantChat(
     setDraft("");
     setPendingUser(null);
     setError(null);
+    setSentAfter(undefined);
   }, []);
 
-  return { conversationId, phase, busy, draft, pendingUser, error, send, retry, open };
+  /**
+   * The question being answered and the answer as it streams, for showing
+   * under the saved messages; nothing once the saved ones include the answer.
+   * The saved list refreshes a moment before the copies are cleared, and
+   * without this the question and answer would flash twice.
+   */
+  const waiting = (saved: AssistantMessage[] | undefined) => {
+    const answered =
+      pendingUser !== null && sentAfter !== undefined && (saved?.at(-1)?.id ?? null) !== sentAfter;
+    return answered ? { pendingUser: null, draft: "" } : { pendingUser, draft };
+  };
+
+  return { conversationId, phase, busy, draft, pendingUser, error, send, retry, open, waiting };
 }

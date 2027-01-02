@@ -18,7 +18,7 @@ export function Markdown({ text, color = "tx" }: { text: string; color?: keyof C
       </Text>
     ));
   return (
-    <View style={{ gap: 6 }}>
+    <View style={{ gap: 5 }}>
       {parseBlocks(text).map((b, i) =>
         b.kind === "p" ? (
           <Text key={i} variant="small" color={color}>
@@ -30,7 +30,7 @@ export function Markdown({ text, color = "tx" }: { text: string; color?: keyof C
             ))}
           </Text>
         ) : (
-          <View key={i} style={{ gap: 3 }}>
+          <View key={i} style={{ gap: 2 }}>
             {b.items.map((it, j) => (
               <View key={j} style={{ flexDirection: "row", gap: 6 }}>
                 <Text variant="small" color={color}>{b.kind === "ul" ? "•" : `${j + 1}.`}</Text>

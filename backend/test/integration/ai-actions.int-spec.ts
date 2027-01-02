@@ -7,9 +7,11 @@ import type { User } from '@prisma/client';
 import type { User as SupabaseUser } from '@supabase/supabase-js';
 import { addDays, dateKeyIn } from '../../src/common/zoned-time';
 import { tokenSignedIn } from '../../src/test-utils/tokens';
+import { ProposalBox } from '../../src/ai/actions/action';
 import {
   makeAiServices,
   offeredChanges,
+  runTool,
   turn,
   type AiServices,
 } from './ai-harness';
@@ -510,6 +512,138 @@ describe('AI actions on real Postgres', () => {
       input: { date: inDays(40), to: inDays(80) },
     });
     expect(tooLong.saved.action).toBeFalsy();
+  });
+
+  it('creates a shift on each of several days with one confirmation', async () => {
+    const days = [11, 12, 13].map((n) => inDays(n));
+    const t = await turn(s, c.manager.id, atLoc1(), {
+      name: 'create_shift',
+      input: {
+        dates: [...days, days[0]],
+        start: '09:00',
+        end: '17:00',
+        person: c.staff.firstName,
+      },
+    });
+    expect(t.saved.action!.summary).toMatch(
+      /^Create 3 draft shifts, 9:00 AM – 5:00 PM on /,
+    );
+    const before = await shiftsAtLoc1();
+    const outcome = await s.actions.confirm(c.manager.id, t.saved.action!.id);
+    expect(outcome.action.status).toBe('succeeded');
+    expect(outcome.message!.content).toMatch(
+      /^Done: I created 3 draft shifts.* Want me to publish them now/,
+    );
+    expect(await shiftsAtLoc1()).toBe(before + 3);
+
+    // Publishing is offered right away, as its own pending change on that message.
+    expect(outcome.next).toMatchObject({ status: 'pending' });
+    expect(outcome.next!.summary).toMatch(/^Publish 3 draft shifts from /);
+    const published = await s.actions.confirm(c.manager.id, outcome.next!.id);
+    expect(published.action.status).toBe('succeeded');
+    const row = await db.aiAction.findUniqueOrThrow({
+      where: { id: t.saved.action!.id },
+    });
+    const ids = (row.result as { shiftIds: string[] }).shiftIds;
+    const statuses = await db.shift.findMany({
+      where: { id: { in: ids } },
+      select: { status: true },
+    });
+    expect(statuses.map((x) => x.status)).toEqual([
+      'published',
+      'published',
+      'published',
+    ]);
+  });
+
+  describe('organization-wide chats, a location by name', () => {
+    const orgWide = () => ({ orgId: c.org.id });
+    const call = runTool;
+
+    it('lets the owner read a named location’s team', async () => {
+      const { tools } = await turn(s, c.owner.id, orgWide(), null);
+      const team = await call(tools, 'list_location_team', {
+        location: 'main st',
+      });
+      expect(JSON.stringify(team)).toContain(c.manager.firstName);
+      const missing = await call(tools, 'list_location_team', {
+        location: 'Nowhere',
+      });
+      expect(missing.error).toMatch(/No location called "Nowhere"/);
+    });
+
+    it('keeps a manager to the locations they manage', async () => {
+      const { tools } = await turn(s, c.manager.id, orgWide(), null);
+      expect(
+        await call(tools, 'list_location_team', { location: 'Main St' }),
+      ).toHaveProperty('items');
+      expect(
+        await call(tools, 'list_location_team', { location: 'Elm St' }),
+      ).toHaveProperty('error');
+    });
+
+    it('offers staff no location tools or changes', async () => {
+      const { tools } = await turn(s, c.staff.id, orgWide(), null);
+      expect(tools.list_location_team).toBeUndefined();
+      expect(offeredChanges(tools)).not.toContain('set_location_hours');
+    });
+
+    it('proposes a change at the named location and runs it there on confirm', async () => {
+      const conversation = await s.conversations.prepare(c.owner.id, {
+        message: 'please',
+        ...orgWide(),
+      });
+      const box = new ProposalBox();
+      const tools = s.tools.forChat(
+        {
+          userId: c.owner.id,
+          orgId: conversation.orgId,
+          locationId: null,
+          orgRole: conversation.access.orgRole,
+          accessRole: conversation.access.accessRole,
+          timezone: conversation.access.timezone,
+        },
+        box,
+      );
+      expect(offeredChanges(tools)).toContain('set_location_hours');
+      // Without a location: the model is told to ask.
+      const unnamed = await call(tools, 'propose_change', {
+        change: 'set_location_hours',
+        details: { close: ['Mon'] },
+      });
+      expect(unnamed.error).toMatch(/Which location/);
+      const out = await call(tools, 'propose_change', {
+        change: 'set_location_hours',
+        location: 'Main St',
+        details: { days: [{ day: 'Tue', start: '08:00', end: '12:00' }] },
+      });
+      expect(out).toMatchObject({ status: 'awaiting_confirmation' });
+      const saved = await s.conversations.saveTurn(c.owner.id, conversation, {
+        userMessage: 'please',
+        assistantMessage: box.proposal!.summary,
+        proposal: box.proposal,
+      });
+      const row = await db.aiAction.findUniqueOrThrow({
+        where: { id: saved.action!.id },
+      });
+      expect(row.locationId).toBe(c.loc1.id);
+
+      const outcome = await s.actions.confirm(c.owner.id, row.id);
+      expect(outcome.action.status).toBe('succeeded');
+      const hours = await db.locationHours.findMany({
+        where: { locationId: c.loc1.id },
+        orderBy: { weekday: 'asc' },
+      });
+      expect(hours.map((h) => [h.weekday, h.startMinute, h.endMinute])).toEqual(
+        [
+          [0, 480, 1020],
+          [1, 480, 720],
+        ],
+      );
+      expect(
+        await db.locationHours.count({ where: { locationId: c.loc2.id } }),
+      ).toBe(0);
+    });
   });
 
   it('deletes proposed changes with the account', async () => {

@@ -72,7 +72,12 @@ export function refreshAppData(qc: QueryClient) {
 export function useActionDecision(conversationId: string | null) {
   const qc = useQueryClient();
   return useMutation<
-    { action: AssistantAction; message: { id: string; content: string } | null },
+    {
+      action: AssistantAction;
+      message: { id: string; content: string } | null;
+      /** A follow-up the server offered right away (publish the new drafts), pending. */
+      next?: AssistantAction;
+    },
     AxiosError,
     { id: string; decision: "confirm" | "cancel" }
   >({

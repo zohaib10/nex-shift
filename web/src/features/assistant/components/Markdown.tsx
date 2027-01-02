@@ -15,7 +15,7 @@ export function Markdown({ text }: { text: string }) {
       ),
     );
   return (
-    <div className="space-y-2">
+    <div className="space-y-1.5">
       {parseBlocks(text).map((b, i) =>
         b.kind === "p" ? (
           <p key={i}>
@@ -27,11 +27,11 @@ export function Markdown({ text }: { text: string }) {
             ))}
           </p>
         ) : b.kind === "ul" ? (
-          <ul key={i} className="list-disc pl-5 space-y-1">
+          <ul key={i} className="list-disc pl-4 space-y-0.5">
             {b.items.map((it, j) => <li key={j}>{inline(it)}</li>)}
           </ul>
         ) : (
-          <ol key={i} className="list-decimal pl-5 space-y-1">
+          <ol key={i} className="list-decimal pl-4 space-y-0.5">
             {b.items.map((it, j) => <li key={j}>{inline(it)}</li>)}
           </ol>
         ),
